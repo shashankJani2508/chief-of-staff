@@ -28,20 +28,20 @@ function ShareInner() {
         }
       }}
     >
-      <h1 className="px-1 text-lg font-semibold tracking-tight">New task</h1>
-      <label className="block text-[13px] text-muted">
+      <h1 className="px-1 pt-4 font-display text-[34px] leading-tight">New task</h1>
+      <label className="block text-[12.5px] font-medium text-muted">
         Task
-        <input required value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 block min-h-11 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-3 text-[15px] text-text" />
+        <input required value={title} onChange={(e) => setTitle(e.target.value)} className="field mt-1.5" />
       </label>
-      <label className="block text-[13px] text-muted">
+      <label className="block text-[12.5px] font-medium text-muted">
         When (optional, e.g. &quot;Fri 5pm&quot;)
-        <input value={due} onChange={(e) => setDue(e.target.value)} className="mt-1 block min-h-11 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-3 text-[15px] text-text" />
+        <input value={due} onChange={(e) => setDue(e.target.value)} className="field mt-1.5" />
       </label>
       <div className="flex gap-2">
-        <button type="submit" className="min-h-11 rounded-[var(--radius-sm)] bg-accent px-4 font-semibold text-accent-contrast">
+        <button type="submit" className="btn btn-primary">
           Save
         </button>
-        <button type="button" onClick={() => router.push("/today")} className="min-h-11 rounded-[var(--radius-sm)] border border-line px-4 text-sm">
+        <button type="button" onClick={() => router.push("/today")} className="btn">
           Cancel
         </button>
       </div>

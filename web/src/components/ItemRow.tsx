@@ -1,20 +1,19 @@
 "use client";
 /**
- * The one-line row: type icon + title + one meta. Everything else lives in the description, which
- * is closed by default and toggled by click / Enter / Space. Delete = swipe left on touch, or the
- * trash icon on hover / focus for mouse and keyboard. The parent list owns the optimistic remove.
+ * The one-line row: type icon (tinted by source) + title + one meta. Everything else lives in the
+ * description, which is closed by default and toggled by click / Enter / Space. Delete = swipe left
+ * on touch, or the trash icon on hover / focus for mouse and keyboard. The parent list owns the
+ * optimistic remove.
  */
 import { useId, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import {
   Bell,
-
   CalendarClock,
   CalendarPlus,
   CircleCheck,
   FileText,
   Lightbulb,
   Mail,
-
   NotebookPen,
   PenLine,
   Plug,
@@ -25,6 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ItemKind, ItemOut } from "@/lib/types";
+import { letterOf, minutesUntil, sourceOf, statusOf, tileTone } from "@/lib/ui";
 import { ItemDescription } from "./ItemDescription";
 
 export const KIND_ICON: Record<ItemKind, LucideIcon> = {
@@ -51,6 +51,7 @@ export function kindLabel(kind: ItemKind) {
 }
 
 const SWIPE_THRESHOLD = 80;
+const SOON_MINUTES = 180;
 
 interface Props {
   item: ItemOut;
@@ -58,16 +59,39 @@ interface Props {
   defaultOpen?: boolean;
   /** Tools open their link in one tap instead of a description. */
   href?: string | null;
+  /** "letter" shows a favicon-style initial tile instead of the type icon (Tools). */
+  tile?: "icon" | "letter";
+  /** Answers wrap their sentence instead of truncating (the answer is the surface). */
+  wrap?: boolean;
 }
 
-export function ItemRow({ item, onDelete, defaultOpen = false, href }: Props) {
+export function ItemTile({ item, tile = "icon" }: { item: ItemOut; tile?: "icon" | "letter" }) {
+  const Icon = KIND_ICON[item.kind] ?? FileText;
+  if (tile === "letter") {
+    return (
+      <span aria-hidden className="src-tile font-display text-[19px] leading-none" data-src={tileTone(item.title)}>
+        {letterOf(item.title)}
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden className="src-tile" data-src={sourceOf(item)} data-tone={item.overdue ? "warning" : undefined}>
+      <Icon className="size-[16px]" strokeWidth={2} />
+      {item.kind === "source" && <span className="status-dot" data-status={statusOf(item.meta)} />}
+    </span>
+  );
+}
+
+export function ItemRow({ item, onDelete, defaultOpen = false, href, tile = "icon", wrap = false }: Props) {
   const [open, setOpen] = useState(defaultOpen);
+  const [mounted, setMounted] = useState(defaultOpen);
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
   const start = useRef<{ x: number; y: number; id: number; horizontal: boolean | null } | null>(null);
   const descId = useId();
-  const Icon = KIND_ICON[item.kind] ?? FileText;
   const canDelete = Boolean(item.dismiss_url && onDelete);
+  const mins = item.overdue ? null : minutesUntil(item.due_at);
+  const soon = mins !== null && mins >= 0 && mins <= SOON_MINUTES && (item.kind === "deadline" || item.kind === "event" || item.kind === "task");
 
   function onPointerDown(e: RPointerEvent) {
     if (!canDelete || e.pointerType === "mouse") return;
@@ -91,40 +115,46 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href }: Props) {
     start.current = null;
     setDragging(false);
     if (s?.horizontal && dx < -SWIPE_THRESHOLD && onDelete) {
-      setDx(-400);
+      setDx(-600);
       onDelete(item);
       return;
     }
     setDx(0);
   }
 
+  const metaTone = item.overdue ? "text-warning font-medium" : soon ? "text-accent font-medium" : "text-muted";
+
   const surface = (
     <>
-      <Icon aria-hidden className={`size-[18px] shrink-0 ${item.overdue ? "text-warning" : "text-muted"}`} />
-      <span className={`min-w-0 flex-1 truncate ${item.overdue ? "text-warning" : ""}`}>{item.title}</span>
-      {item.changed && (
-        <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label="Changed" role="img" />
-      )}
+      <ItemTile item={item} tile={tile} />
+      <span className={`min-w-0 flex-1 ${wrap ? "py-3 leading-snug" : "truncate"} ${open ? "font-medium" : ""}`}>{item.title}</span>
+      {item.changed && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label="Changed" role="img" />}
       {item.meta && (
-        <span className={`tabular shrink-0 text-[13px] ${item.overdue ? "text-warning" : "text-muted"}`}>
+        <span
+          className={`meta shrink-0 transition-opacity duration-[var(--dur-fast)] ${metaTone} ${canDelete ? "[@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0" : ""}`}
+        >
           {item.meta}
         </span>
       )}
     </>
   );
 
+  const hit =
+    "row-hit flex min-h-[var(--row-min)] min-w-0 flex-1 items-center gap-3 rounded-[10px] pl-2.5 pr-2.5 text-left text-[15px] focus-visible:outline-offset-[-2px]";
+
   return (
-    <li className="group relative list-none overflow-hidden" data-testid="item-row" data-item-id={item.id}>
+    <li className="group relative list-none overflow-hidden" data-testid="item-row" data-item-id={item.id} data-open={open || undefined}>
       {canDelete && dx < 0 && (
-        <div aria-hidden className="absolute inset-0 flex items-center justify-end bg-danger-soft pr-4 text-danger">
-          <Trash2 className="size-5" />
+        <div aria-hidden className="absolute inset-0 flex items-center justify-end gap-2 bg-danger-soft pr-5 text-[13px] font-medium text-danger">
+          <Trash2 className="size-[18px]" /> Delete
         </div>
       )}
+      {item.overdue && <span aria-hidden className="absolute bottom-2.5 left-0 top-2.5 z-[1] w-[3px] rounded-r-full bg-warning" />}
       <div
-        className="relative bg-surface"
+        className="relative bg-[var(--row-bg)]"
         style={{
           transform: dx ? `translateX(${dx}px)` : undefined,
-          transition: dragging ? "none" : "transform var(--dur-base) var(--ease)",
+          transition: dragging ? "none" : "transform var(--dur-spring) var(--ease-spring)",
           touchAction: "pan-y",
         }}
         onPointerDown={onPointerDown}
@@ -132,14 +162,9 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href }: Props) {
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
       >
-        <div className="flex items-stretch">
+        <div className="flex items-stretch px-1 py-0.5">
           {href ? (
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-[var(--row-min)] min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-sm)] px-3 text-left hover:bg-sunken"
-            >
+            <a href={href} target="_blank" rel="noopener noreferrer" className={hit}>
               {surface}
             </a>
           ) : (
@@ -147,23 +172,26 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href }: Props) {
               type="button"
               aria-expanded={open}
               aria-controls={descId}
-              onClick={() => setOpen((o) => !o)}
-              className="flex min-h-[var(--row-min)] min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-sm)] px-3 text-left hover:bg-sunken"
+              onClick={() => {
+                setMounted(true);
+                setOpen((o) => !o);
+              }}
+              className={hit}
             >
               {surface}
             </button>
           )}
+        </div>
           {canDelete && (
             <button
               type="button"
               aria-label={`Delete ${item.title}`}
               onClick={() => onDelete?.(item)}
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-muted opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:hidden"
+              className="pointer-events-none absolute right-1.5 top-[4px] z-[3] flex size-11 items-center justify-center rounded-full text-muted opacity-0 group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto transition-[opacity,color,background-color] duration-[var(--dur-fast)] hover:bg-danger-soft hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:hidden"
             >
-              <Trash2 aria-hidden className="size-[18px]" />
+              <Trash2 aria-hidden className="size-[17px]" />
             </button>
           )}
-        </div>
         {!href && (
           <div
             id={descId}
@@ -171,8 +199,9 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href }: Props) {
             data-open={open}
             role={open ? "region" : undefined}
             aria-label={open ? `${item.title} details` : undefined}
+            inert={!open}
           >
-            <div>{open && <ItemDescription item={item} />}</div>
+            <div>{mounted && <ItemDescription item={item} />}</div>
           </div>
         )}
       </div>

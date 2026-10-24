@@ -1,7 +1,7 @@
 "use client";
 /**
- * The quiet shell: left sidebar at >= 768px, bottom tab bar below that, Settings as an icon.
- * It also guards auth: GET /api/auth/me, and anyone not signed in goes to /login.
+ * The quiet shell: an elevated left sidebar at >= 768px, a bottom tab bar below that, Settings as an
+ * icon. It also guards auth: GET /api/auth/me, and anyone not signed in goes to /login.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, CalendarDays, Search, Settings, Wrench, type LucideIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Me } from "@/lib/types";
+import { Brand } from "./Brand";
 import { CommandCtx } from "./CommandContext";
 import { ErrorLine, OfflineLine, SkeletonRows } from "./States";
 import { ToastProvider } from "./Toast";
@@ -49,16 +50,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <ToastProvider>
       <CommandCtx.Provider value={{ tab }}>
-        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:bg-raised focus:p-3">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-[var(--radius-sm)] focus:bg-raised focus:p-3 focus:shadow-[var(--shadow-2)]"
+        >
           Skip to content
         </a>
         <div className="md:flex md:min-h-dvh">
           <nav
             aria-label="Main"
-            className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:shrink-0 md:flex-col md:border-r md:border-line md:px-3 md:py-4"
+            className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-[var(--sidebar-w)] md:shrink-0 md:flex-col md:border-r md:border-line md:bg-nav md:px-3 md:pb-4 md:pt-5"
             data-testid="sidebar"
           >
-            <p className="px-3 pb-4 text-sm font-semibold tracking-tight">Chief of Staff</p>
+            <Link href="/today" aria-label="Chief of Staff, Today" className="mb-6 flex min-h-11 items-center rounded-[var(--radius-sm)] px-2.5">
+              <Brand />
+            </Link>
             <ul className="space-y-0.5">
               {TABS.map((t) => (
                 <li key={t.href}>
@@ -66,19 +72,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </li>
               ))}
             </ul>
-            <div className="mt-auto">
+            <div className="mt-auto border-t border-line pt-3">
               <NavLink href="/settings" label="Settings" icon={Settings} tab="settings" active={tab === "settings"} variant="side" />
             </div>
           </nav>
 
           <div className="min-w-0 flex-1">
-            <header className="pt-safe flex items-center justify-between px-4 pt-2 md:hidden">
-              <p className="text-sm font-semibold tracking-tight">Chief of Staff</p>
+            <header className="pt-safe flex items-center justify-between pl-4 pr-1.5 pt-1 md:hidden">
+              <Link href="/today" aria-label="Chief of Staff, Today" className="flex min-h-11 items-center">
+                <Brand size={28} />
+              </Link>
               <Link
                 href="/settings"
                 aria-label="Settings"
                 aria-current={tab === "settings" ? "page" : undefined}
-                className="flex size-11 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:text-text"
+                className={`flex size-11 items-center justify-center rounded-full transition-colors ${tab === "settings" ? "bg-accent-soft text-accent" : "text-muted hover:bg-sunken hover:text-text"}`}
               >
                 <Settings aria-hidden className="size-5" />
               </Link>
@@ -86,15 +94,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             <OfflineLine />
             <main
               id="main"
-              className="mx-auto w-full max-w-3xl px-4 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+24px)] md:px-8 md:pb-10 md:pt-6"
+              className="mx-auto w-full max-w-[var(--content-w)] px-4 pb-[calc(var(--tabbar-h)+env(safe-area-inset-bottom)+28px)] md:px-10 md:pb-16 md:pt-8"
             >
               {auth === "ok" ? (
                 children
               ) : auth === "error" ? (
                 <ErrorLine text="Could not reach the server." onRetry={() => { setAuth("checking"); setAttempt((a) => a + 1); }} />
               ) : (
-                <div className="pt-3">
-                  <div className="skeleton mb-3 h-12 w-full" />
+                <div className="pt-2">
+                  <div className="skeleton mb-8 h-[52px] w-full rounded-[var(--radius-lg)]" />
+                  <div className="skeleton mb-2 h-8 w-40" />
+                  <div className="skeleton mb-8 h-4 w-56" />
                   <SkeletonRows count={5} />
                 </div>
               )}
@@ -105,9 +115,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav
           aria-label="Tabs"
           data-testid="tabbar"
-          className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur md:hidden"
+          className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-nav md:hidden"
         >
-          <ul className="grid h-[var(--tabbar-h)] grid-cols-4">
+          <ul className="mx-auto grid h-[var(--tabbar-h)] max-w-md grid-cols-4 px-1">
             {TABS.map((t) => (
               <li key={t.href} className="flex">
                 <NavLink {...t} active={tab === t.tab} variant="bottom" />
@@ -139,9 +149,13 @@ function NavLink({
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "text-accent" : "text-muted"}`}
+        className={`group flex min-h-11 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium tracking-[0.01em] ${active ? "text-text" : "text-muted"}`}
       >
-        <Icon aria-hidden className="size-5" />
+        <span
+          className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors duration-[var(--dur-base)] ${active ? "bg-accent-soft text-accent" : "group-active:bg-sunken"}`}
+        >
+          <Icon aria-hidden className="size-[19px]" strokeWidth={active ? 2.2 : 1.8} />
+        </span>
         {label}
       </Link>
     );
@@ -150,9 +164,10 @@ function NavLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-11 items-center gap-3 rounded-[var(--radius-sm)] px-3 text-sm ${active ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-sunken hover:text-text"}`}
+      className={`relative flex min-h-11 items-center gap-3 rounded-[var(--radius-sm)] px-3 text-[14px] transition-colors duration-[var(--dur-fast)] ${active ? "bg-accent-soft font-medium text-text" : "text-muted hover:bg-sunken hover:text-text"}`}
     >
-      <Icon aria-hidden className="size-[18px]" />
+      {active && <span aria-hidden className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-accent" />}
+      <Icon aria-hidden className={`size-[18px] ${active ? "text-accent" : ""}`} strokeWidth={active ? 2.2 : 1.8} />
       {label}
     </Link>
   );

@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, ExternalLink, X } from "lucide-react";
+import { Check, ChevronRight, Copy, ExternalLink, X } from "lucide-react";
 import { api, asResult, errorText, sendCommand } from "@/lib/api";
 import type { AddedResult, CommandResult, DraftResult, PackResult, ProposalResult } from "@/lib/types";
 import { REFUSAL } from "@/lib/types";
@@ -37,25 +37,25 @@ export function ResultView({ result, onResult, onClear }: Props) {
 
   switch (shown.type) {
     case "message":
-      return <p className="px-3 py-2 text-sm" data-testid="result-message">{shown.text}</p>;
+      return <p className="px-4 py-3.5 text-[15px] leading-relaxed" data-testid="result-message">{shown.text}</p>;
     case "refusal":
       return (
-        <p className="px-3 py-2 text-sm" data-testid="result-refusal">
+        <p className="px-4 py-3.5 text-[15px] text-muted" data-testid="result-refusal">
           {REFUSAL}
         </p>
       );
     case "navigate":
-      return shown.text ? <p className="px-3 py-2 text-sm text-muted">{shown.text}</p> : null;
+      return shown.text ? <p className="px-4 py-3.5 text-sm text-muted">{shown.text}</p> : null;
     case "chips":
       return (
-        <div className="px-3 py-2" data-testid="result-chips">
-          {shown.text && <p className="mb-2 text-sm">{shown.text}</p>}
+        <div className="px-4 py-3.5" data-testid="result-chips">
+          {shown.text && <p className="mb-2.5 text-[15px]">{shown.text}</p>}
           <div className="flex flex-wrap gap-2">
             {shown.chips.slice(0, 3).map((c) => (
               <button
                 key={c.command}
                 type="button"
-                className="min-h-11 rounded-full border border-line-strong px-4 text-sm hover:border-accent hover:text-accent"
+                className="chip"
                 onClick={async () => {
                   try {
                     set(await sendCommand(c.command, ctx));
@@ -74,8 +74,8 @@ export function ResultView({ result, onResult, onClear }: Props) {
       return <ItemList items={shown.items} emptyText={shown.empty_text ?? "Nothing matched."} label="Results" />;
     case "answer":
       return (
-        <ul data-testid="result-answer">
-          <ItemRow item={shown.item} />
+        <ul data-testid="result-answer" className="py-1">
+          <ItemRow item={shown.item} wrap />
         </ul>
       );
     case "pack":
@@ -94,7 +94,7 @@ export function ResultView({ result, onResult, onClear }: Props) {
 export function PackView({ pack }: { pack: PackResult }) {
   return (
     <div data-testid="pack-view">
-      <p className="truncate px-3 py-2 text-sm font-medium">{pack.header}</p>
+      <h2 className="break-words px-4 pb-1 pt-4 font-display text-[22px] leading-tight md:text-[24px]">{pack.header}</h2>
       {pack.sections.map((s) => (
         <PackSection key={s.key} section={s} />
       ))}
@@ -107,16 +107,18 @@ function PackSection({ section }: { section: PackResult["sections"][number] }) {
   if (section.items.length === 0) return null;
   return (
     <section>
-      <h2>
+      <h3>
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className={`flex min-h-11 w-full items-center px-3 pt-3 text-left text-[12px] font-semibold uppercase tracking-wide ${section.tone === "warning" ? "text-warning" : "text-muted"}`}
+          className={`flex min-h-12 w-full items-center gap-2 px-4 pt-2 text-left text-[12px] font-semibold uppercase tracking-[0.09em] ${section.tone === "warning" ? "text-warning" : "text-muted"}`}
         >
-          {section.title} <span className="tabular ml-2 font-normal">{section.items.length}</span>
+          <ChevronRight aria-hidden className={`size-3.5 transition-transform duration-[var(--dur-base)] ${open ? "rotate-90" : ""}`} />
+          {section.title.replace(/\s*\(\d+\)$/, "")}
+          <span className="tabular rounded-full bg-sunken px-1.5 py-px text-[11px] tracking-normal">{section.items.length}</span>
         </button>
-      </h2>
+      </h3>
       {open && <ItemList items={section.items} />}
     </section>
   );
@@ -131,13 +133,15 @@ export function AddedLine({ added }: { added: AddedResult }) {
     return () => clearTimeout(t);
   }, [added]);
   return (
-    <div role="status" aria-live="polite" className="flex min-h-[var(--row-min)] items-center gap-2 px-3 text-sm" data-testid="result-added">
-      <Check aria-hidden className="size-4 text-success" />
+    <div role="status" aria-live="polite" className="flex min-h-[var(--row-min)] items-center gap-3 px-4 text-[15px]" data-testid="result-added">
+      <span aria-hidden className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px] bg-success/12 text-success">
+        <Check className="size-4" strokeWidth={2.5} />
+      </span>
       <span className="min-w-0 flex-1 truncate">{state === "undone" ? "Undone." : state === "error" ? "Could not undo." : added.text}</span>
       {canUndo && state === "added" && (
         <button
           type="button"
-          className="min-h-11 rounded-[var(--radius-sm)] px-3 font-semibold text-accent hover:bg-sunken"
+          className="min-h-11 rounded-full px-4 font-semibold text-accent hover:bg-accent-soft"
           onClick={async () => {
             try {
               await api.post(added.undo_url!);
@@ -168,15 +172,15 @@ export function ProposalCard({
   const toast = useToast();
   const base = `/api/actions/proposals/${encodeURIComponent(proposal.proposal_id)}`;
   return (
-    <div className="mx-2 my-2 rounded-[var(--radius-md)] border border-line bg-raised" data-testid="proposal">
+    <div className="py-1" data-testid="proposal">
       <ul>
         <ItemRow item={proposal.item} defaultOpen />
       </ul>
-      <div className="flex flex-wrap gap-2 px-3 pb-3">
+      <div className="flex flex-wrap gap-2 px-4 pb-4 min-[360px]:pl-[56px]">
         <button
           type="button"
           disabled={busy}
-          className="min-h-11 rounded-[var(--radius-sm)] bg-accent px-4 text-sm font-semibold text-accent-contrast disabled:opacity-60"
+          className="btn btn-primary"
           onClick={async () => {
             setBusy(true);
             setError(null);
@@ -194,7 +198,7 @@ export function ProposalCard({
         </button>
         <button
           type="button"
-          className="min-h-11 rounded-[var(--radius-sm)] border border-line px-4 text-sm hover:bg-sunken"
+          className="btn"
           onClick={() => {
             const box = document.getElementById("command-box") as HTMLInputElement | null;
             if (box) {
@@ -208,7 +212,7 @@ export function ProposalCard({
         <button
           type="button"
           disabled={busy}
-          className="min-h-11 rounded-[var(--radius-sm)] px-4 text-sm text-muted hover:bg-sunken"
+          className="min-h-11 rounded-full px-4 text-sm text-muted hover:bg-sunken hover:text-text"
           onClick={async () => {
             try {
               await api.post(`${base}/cancel`);
@@ -222,7 +226,7 @@ export function ProposalCard({
           Cancel
         </button>
       </div>
-      {error && <p className="px-3 pb-3 text-sm text-danger">{error}</p>}
+      {error && <p className="px-4 pb-4 text-sm text-danger">{error}</p>}
     </div>
   );
 }
@@ -246,40 +250,43 @@ export function DraftSheet({ draft, onClose }: { draft: DraftResult; onClose?: (
     <div
       role="dialog"
       aria-label="Email draft"
-      className="mx-2 my-2 space-y-3 rounded-[var(--radius-md)] border border-line bg-raised p-3"
+      className="space-y-3.5 p-4"
       data-testid="draft-sheet"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-sm font-medium">Draft{draft.to ? ` to ${draft.to}` : ""}</p>
+        <p className="min-w-0 truncate">
+          <span className="font-display text-[22px] leading-none">Draft</span>
+          {draft.to && <span className="ml-2 text-sm text-muted">to {draft.to}</span>}
+        </p>
         {onClose && (
-          <button type="button" aria-label="Close draft" onClick={onClose} className="flex size-11 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-sunken">
+          <button type="button" aria-label="Close draft" onClick={onClose} className="flex size-11 items-center justify-center rounded-full text-muted hover:bg-sunken">
             <X aria-hidden className="size-4" />
           </button>
         )}
       </div>
-      <label className="block text-[13px] text-muted">
+      <label className="block text-[12.5px] font-medium text-muted">
         Subject
         <input
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           onBlur={save}
-          className="mt-1 block min-h-11 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-3 text-[15px] text-text"
+          className="field mt-1.5"
         />
       </label>
-      <label className="block text-[13px] text-muted">
+      <label className="block text-[12.5px] font-medium text-muted">
         Body
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onBlur={save}
           rows={8}
-          className="mt-1 block w-full rounded-[var(--radius-sm)] border border-line bg-surface p-3 text-[15px] text-text"
+          className="field mt-1.5 leading-relaxed"
         />
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] bg-accent px-4 text-sm font-semibold text-accent-contrast"
+          className="btn btn-primary"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
@@ -297,7 +304,7 @@ export function DraftSheet({ draft, onClose }: { draft: DraftResult; onClose?: (
             href={draft.gmail_compose_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-4 text-sm hover:bg-sunken"
+            className="btn"
           >
             Open in Gmail <ExternalLink aria-hidden className="size-3.5" />
           </a>

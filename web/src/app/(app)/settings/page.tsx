@@ -3,17 +3,17 @@
  * Settings: connected sources, Google connection, laptop helper devices, notifications, AI policy,
  * past briefs, deleted items and "Delete all my data" (requires typing DELETE).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { Bell, Bot, KeyRound, Laptop, RotateCcw, ShieldAlert, UserRound } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import type { DeviceOut, ItemOut, Me, SettingsStatus } from "@/lib/types";
+import { statusOf, type SourceKey } from "@/lib/ui";
 import { CommandBox } from "@/components/CommandBox";
 import { ItemList } from "@/components/ItemList";
-import { ErrorLine, SectionHeading, SkeletonRows } from "@/components/States";
+import { EmptyLine, ErrorLine, PageHeader, Panel, SectionHeading, SkeletonRows } from "@/components/States";
 import { registerSw } from "@/components/SwRegister";
 import { useToast } from "@/components/Toast";
-
-const btn = "min-h-11 rounded-[var(--radius-sm)] border border-line px-4 text-sm hover:bg-sunken";
 
 function useLoad<T>(url: string) {
   const [data, setData] = useState<T | null>(null);
@@ -38,6 +38,34 @@ function b64ToUint8(b64: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(new ArrayBuffer(raw.length));
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
+}
+
+/** One settings line: tile + title (+ one meta) + an optional trailing control. */
+function SettingRow({ icon, src = "none", title, meta, status, children }: { icon: ReactNode; src?: SourceKey; title: string; meta?: string | null; status?: string; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
+      <span aria-hidden className="src-tile" data-src={src}>
+        {icon}
+        {status && <span className="status-dot" data-status={status} />}
+      </span>
+      <span className="min-w-[11rem] flex-1">
+        <span className="block truncate text-[15px]">{title}</span>
+        {meta && <span className="block truncate text-[13px] text-muted">{meta}</span>}
+      </span>
+      {children && <span className="ml-auto flex shrink-0 flex-wrap gap-2">{children}</span>}
+    </div>
+  );
+}
+
+function Group({ title, count, children, aside }: { title: string; count?: number; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <SectionHeading count={count} action={aside}>
+        {title}
+      </SectionHeading>
+      <Panel>{children}</Panel>
+    </section>
+  );
 }
 
 export default function SettingsPage() {
@@ -85,216 +113,265 @@ export default function SettingsPage() {
   }
 
   const ai = status.data?.ai;
+  const sources = status.data?.sources ?? [];
+  const onCount = sources.filter((s) => statusOf(s.meta) !== "off").length;
+  const brokenCount = sources.filter((s) => ["error", "retrying"].includes(statusOf(s.meta))).length;
+  const deviceList = Array.isArray(devices.data) ? devices.data : [];
+  const models = ai?.models
+    ? typeof ai.models === "string"
+      ? ai.models
+      : Array.isArray(ai.models)
+        ? ai.models.join(", ")
+        : Object.entries(ai.models).map(([k, v]) => `${k}: ${v}`).join(", ")
+    : null;
 
   return (
     <>
       <div className="pb-2 pt-2 md:pt-0">
         <CommandBox />
       </div>
-      <h1 className="px-3 pt-3 text-lg font-semibold tracking-tight">Settings</h1>
+      <PageHeader title="Settings" />
 
-      <SectionHeading>Connected sources</SectionHeading>
-      {status.error && <ErrorLine text={status.error} onRetry={status.load} />}
-      {!status.data && !status.error && <SkeletonRows count={4} />}
-      {status.data && <ItemList items={status.data.sources} emptyText="No sources yet." label="Sources" />}
+      <Group
+        title="Connected sources"
+        count={status.data ? sources.length : undefined}
+        aside={
+          status.data && sources.length > 0 ? (
+            <span className={`pb-0.5 text-[12.5px] ${brokenCount ? "font-medium text-danger" : "text-muted"}`}>
+              {brokenCount ? `${brokenCount} need attention` : `${onCount} of ${sources.length} on`}
+            </span>
+          ) : null
+        }
+      >
+        {status.error && <ErrorLine text={status.error} onRetry={status.load} />}
+        {!status.data && !status.error && <SkeletonRows count={4} />}
+        {status.data && <ItemList items={sources} emptyText="No sources yet." label="Sources" />}
+      </Group>
 
-      <SectionHeading>Google</SectionHeading>
-      <div className="flex flex-wrap items-center gap-2 px-3">
-        <span className="flex-1 text-sm text-muted">
-          {me.data?.google_connected ? `Connected as ${me.data.email ?? "you"}` : "Not connected"}
-        </span>
-        {me.data?.google_connected ? (
+      <Group title="Account">
+        <SettingRow
+          icon={<UserRound className="size-4" />}
+          src={me.data?.google_connected ? "drive" : "none"}
+          status={me.data ? (me.data.google_connected ? "ok" : "off") : undefined}
+          title="Google"
+          meta={me.data ? (me.data.google_connected ? `Connected as ${me.data.email ?? "you"}` : "Not connected") : "Checking…"}
+        >
+          {me.data?.google_connected ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                try {
+                  await api.post("/api/auth/disconnect-google");
+                  await me.load();
+                } catch (e) {
+                  toast({ text: errorText(e) });
+                }
+              }}
+            >
+              Disconnect
+            </button>
+          ) : (
+            <a href="/api/auth/login" className="btn btn-primary">
+              Connect Google
+            </a>
+          )}
+        </SettingRow>
+      </Group>
+
+      <Group title="Laptop helper" count={devices.data ? deviceList.length : undefined}>
+        {devices.error && <ErrorLine text={devices.error} onRetry={devices.load} />}
+        <ul className="rows">
+          {deviceList.map((d) => (
+            <li key={d.id} className="relative">
+              <SettingRow icon={<Laptop className="size-4" />} src="laptop" status={d.revoked ? "off" : "ok"} title={d.label} meta={d.revoked ? "Revoked" : null}>
+                {!d.revoked && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={async () => {
+                      try {
+                        await api.post(`/api/devices/${d.id}/revoke`);
+                        await devices.load();
+                      } catch (e) {
+                        toast({ text: errorText(e) });
+                      }
+                    }}
+                  >
+                    Revoke
+                  </button>
+                )}
+              </SettingRow>
+            </li>
+          ))}
+        </ul>
+        <div className={deviceList.length ? "border-t border-line" : ""}>
+          <SettingRow icon={<KeyRound className="size-4" />} title="New device token" meta="For the laptop helper. Shown once.">
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                try {
+                  const r = await api.post<{ token: string }>("/api/devices", { label: "Laptop" });
+                  setNewToken(r.token);
+                  await devices.load();
+                } catch (e) {
+                  toast({ text: errorText(e) });
+                }
+              }}
+            >
+              Create
+            </button>
+          </SettingRow>
+          {newToken && (
+            <div className="space-y-1.5 px-3.5 pb-3.5 text-sm">
+              <p className="text-muted">Shown once. Paste it into the laptop helper.</p>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-[var(--radius-sm)] bg-sunken px-3 py-2.5 font-mono text-[13px]">{newToken}</code>
+                <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(newToken)}>
+                  Copy
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Group>
+
+      <Group title="Notifications">
+        <SettingRow icon={<Bell className="size-4" />} src="nexus" title="Deadline alerts and daily brief" meta="Phones need the app on HTTPS for push.">
+          <button type="button" className="btn btn-primary" onClick={() => void enableNotifications()}>
+            Enable
+          </button>
           <button
             type="button"
-            className={btn}
+            className="btn"
             onClick={async () => {
               try {
-                await api.post("/api/auth/disconnect-google");
-                await me.load();
+                const r = await api.post<{ devices: number; error?: string | null }>("/api/push/test");
+                setPushLine(r.error ? `Test failed: ${r.error}` : `Sent to ${r.devices} device${r.devices === 1 ? "" : "s"}.`);
               } catch (e) {
-                toast({ text: errorText(e) });
+                setPushLine(errorText(e));
               }
             }}
           >
-            Disconnect
+            Send test
           </button>
-        ) : (
-          <a href="/api/auth/login" className={`${btn} inline-flex items-center`}>
-            Connect Google
-          </a>
-        )}
-      </div>
-
-      <SectionHeading>Laptop helper</SectionHeading>
-      {devices.error && <ErrorLine text={devices.error} onRetry={devices.load} />}
-      <ul className="divide-y divide-line">
-        {(Array.isArray(devices.data) ? devices.data : []).map((d) => (
-          <li key={d.id} className="flex min-h-[var(--row-min)] items-center gap-2 px-3 text-sm">
-            <span className="min-w-0 flex-1 truncate">{d.label}</span>
-            {d.revoked ? (
-              <span className="text-muted">Revoked</span>
-            ) : (
-              <button
-                type="button"
-                className={btn}
-                onClick={async () => {
-                  try {
-                    await api.post(`/api/devices/${d.id}/revoke`);
-                    await devices.load();
-                  } catch (e) {
-                    toast({ text: errorText(e) });
-                  }
-                }}
-              >
-                Revoke
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div className="px-3 pt-2">
-        <button
-          type="button"
-          className={btn}
-          onClick={async () => {
-            try {
-              const r = await api.post<{ token: string }>("/api/devices", { label: "Laptop" });
-              setNewToken(r.token);
-              await devices.load();
-            } catch (e) {
-              toast({ text: errorText(e) });
-            }
-          }}
-        >
-          New device token
-        </button>
-        {newToken && (
-          <div className="mt-2 space-y-1 text-sm">
-            <p className="text-muted">Shown once. Paste it into the laptop helper.</p>
-            <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-[var(--radius-sm)] bg-sunken px-2 py-2 font-mono text-[13px]">{newToken}</code>
-              <button type="button" className={btn} onClick={() => void navigator.clipboard.writeText(newToken)}>
-                Copy
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <SectionHeading>Notifications</SectionHeading>
-      <div className="flex flex-wrap gap-2 px-3">
-        <button type="button" className={btn} onClick={() => void enableNotifications()}>
-          Enable notifications
-        </button>
-        <button
-          type="button"
-          className={btn}
-          onClick={async () => {
-            try {
-              const r = await api.post<{ devices: number; error?: string | null }>("/api/push/test");
-              setPushLine(r.error ? `Test failed: ${r.error}` : `Sent to ${r.devices} device${r.devices === 1 ? "" : "s"}.`);
-            } catch (e) {
-              setPushLine(errorText(e));
-            }
-          }}
-        >
-          Send test notification
-        </button>
-      </div>
-      {pushLine && <p role="status" className="px-3 pt-2 text-sm">{pushLine}</p>}
-      <p className="px-3 pt-2 text-[13px] text-muted">Phones need the app on HTTPS for push notifications.</p>
-
-      <SectionHeading>AI</SectionHeading>
-      <div className="space-y-1 px-3 text-sm">
-        <p>
-          <span className="text-muted">Provider </span>
-          {ai?.provider ?? "Unknown"}
-        </p>
-        <p>
-          <span className="text-muted">Policy </span>
-          {ai?.policy ?? "Unknown"}
-        </p>
-        {ai?.models && (
-          <p className="break-words">
-            <span className="text-muted">Models </span>
-            {typeof ai.models === "string" ? ai.models : Array.isArray(ai.models) ? ai.models.join(", ") : Object.entries(ai.models).map(([k, v]) => `${k}: ${v}`).join(", ")}
+        </SettingRow>
+        {pushLine && (
+          <p role="status" className="border-t border-line px-3.5 py-3 text-sm">
+            {pushLine}
           </p>
         )}
+      </Group>
+
+      <Group title="AI">
+        <div className="flex items-start gap-3 px-3.5 py-3.5">
+          <span aria-hidden className="src-tile" data-src="calendar">
+            <Bot className="size-4" />
+          </span>
+          <dl className="grid min-w-0 flex-1 grid-cols-[minmax(4.5rem,max-content)_minmax(0,1fr)] gap-x-5 gap-y-2 pt-1 text-[14px]">
+            <dt className="text-[12.5px] text-muted">Provider</dt>
+            <dd className="min-w-0 break-words">{ai?.provider ?? "Unknown"}</dd>
+            <dt className="text-[12.5px] text-muted">Policy</dt>
+            <dd className="min-w-0 break-words">{ai?.policy ?? "Unknown"}</dd>
+            {models && (
+              <>
+                <dt className="text-[12.5px] text-muted">Models</dt>
+                <dd className="min-w-0 break-words">{models}</dd>
+              </>
+            )}
+          </dl>
+        </div>
         {ai?.policy && /block|free/i.test(ai.policy) && (
-          <p className="text-warning">Personal data is not sent to the AI because the key is free tier.</p>
+          <p className="flex items-start gap-2 border-t border-line bg-warning-soft px-3.5 py-3 text-[13.5px] text-warning">
+            <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            Personal data is not sent to the AI because the key is free tier.
+          </p>
         )}
-      </div>
+      </Group>
 
-      <SectionHeading>Past briefs</SectionHeading>
-      {briefs.error && <ErrorLine text={briefs.error} onRetry={briefs.load} />}
-      {briefs.data && <ItemList items={briefs.data} emptyText="No briefs yet." label="Briefs" />}
+      <Group title="Past briefs" count={Array.isArray(briefs.data) ? briefs.data.length : undefined}>
+        {briefs.error && <ErrorLine text={briefs.error} onRetry={briefs.load} />}
+        {!briefs.data && !briefs.error && <SkeletonRows count={2} />}
+        {briefs.data && <ItemList items={briefs.data} emptyText="No briefs yet." label="Briefs" />}
+      </Group>
 
-      <SectionHeading>Deleted items</SectionHeading>
-      {dismissed.error && <ErrorLine text={dismissed.error} onRetry={dismissed.load} />}
-      {Array.isArray(dismissed.data) && (
-        <ul className="divide-y divide-line" aria-label="Deleted items">
-          {dismissed.data.length === 0 && <li className="px-3 py-3 text-sm text-muted">Nothing deleted.</li>}
-          {dismissed.data.map((it) => (
-            <li key={it.id} className="flex min-h-[var(--row-min)] items-center gap-2 px-3 text-sm">
-              <span className="min-w-0 flex-1 truncate">{it.title}</span>
-              {it.restore_url && (
+      <Group title="Deleted items" count={Array.isArray(dismissed.data) ? dismissed.data.length : undefined}>
+        {dismissed.error && <ErrorLine text={dismissed.error} onRetry={dismissed.load} />}
+        {Array.isArray(dismissed.data) && (
+          <ul className="rows" aria-label="Deleted items">
+            {dismissed.data.length === 0 && (
+              <li>
+                <EmptyLine text="No deleted items." />
+              </li>
+            )}
+            {dismissed.data.map((it) => (
+              <li key={it.id} className="relative flex min-h-[var(--row-min)] items-center gap-3 px-3.5 text-[15px]">
+                <span className="min-w-0 flex-1 truncate text-muted">{it.title}</span>
+                {it.restore_url && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      try {
+                        await api.post(it.restore_url!);
+                        await dismissed.load();
+                        toast({ text: "Restored" });
+                      } catch (e) {
+                        toast({ text: errorText(e) });
+                      }
+                    }}
+                  >
+                    <RotateCcw aria-hidden className="size-3.5" /> Restore
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Group>
+
+      <section aria-label="Your data">
+        <SectionHeading>Your data</SectionHeading>
+        <div className="panel overflow-hidden border-[color-mix(in_oklab,var(--danger)_25%,var(--border))]">
+          {!showDelete ? (
+            <SettingRow icon={<ShieldAlert className="size-4" />} title="Delete all my data" meta="Your sources are never touched.">
+              <button type="button" className="btn btn-danger" onClick={() => setShowDelete(true)}>
+                Delete…
+              </button>
+            </SettingRow>
+          ) : (
+            <div role="dialog" aria-label="Delete all my data" className="space-y-3 p-4 text-sm">
+              <p className="font-display text-[22px] leading-tight text-danger">Delete everything?</p>
+              <p className="text-muted">This wipes everything stored by this app, revokes Google access and signs you out. Your Gmail, Drive and Nexus are not touched.</p>
+              <label className="block text-[12.5px] font-medium text-muted">
+                Type DELETE to confirm
+                <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} className="field mt-1.5" />
+              </label>
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  className={btn}
+                  disabled={confirmText !== "DELETE"}
+                  className="btn btn-solid-danger"
                   onClick={async () => {
                     try {
-                      await api.post(it.restore_url!);
-                      await dismissed.load();
-                      toast({ text: "Restored" });
+                      await api.post("/api/settings/delete-all", { confirm: "DELETE" });
+                      router.replace("/login");
                     } catch (e) {
                       toast({ text: errorText(e) });
                     }
                   }}
                 >
-                  Restore
+                  Delete everything
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <SectionHeading>Your data</SectionHeading>
-      <div className="px-3 pb-4">
-        {!showDelete ? (
-          <button type="button" className={`${btn} text-danger`} onClick={() => setShowDelete(true)}>
-            Delete all my data
-          </button>
-        ) : (
-          <div role="dialog" aria-label="Delete all my data" className="space-y-2 rounded-[var(--radius-md)] border border-danger p-3 text-sm">
-            <p>This wipes everything stored by this app, revokes Google access and signs you out. Your Gmail, Drive and Nexus are not touched.</p>
-            <label className="block text-[13px] text-muted">
-              Type DELETE to confirm
-              <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} className="mt-1 block min-h-11 w-full rounded-[var(--radius-sm)] border border-line bg-surface px-3 text-[15px] text-text" />
-            </label>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={confirmText !== "DELETE"}
-                className="min-h-11 rounded-[var(--radius-sm)] bg-danger px-4 font-semibold text-surface disabled:opacity-50"
-                onClick={async () => {
-                  try {
-                    await api.post("/api/settings/delete-all", { confirm: "DELETE" });
-                    router.replace("/login");
-                  } catch (e) {
-                    toast({ text: errorText(e) });
-                  }
-                }}
-              >
-                Delete everything
-              </button>
-              <button type="button" className={btn} onClick={() => { setShowDelete(false); setConfirmText(""); }}>
-                Cancel
-              </button>
+                <button type="button" className="btn" onClick={() => { setShowDelete(false); setConfirmText(""); }}>
+                  Cancel
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </section>
     </>
   );
 }

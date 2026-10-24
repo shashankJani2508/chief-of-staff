@@ -2,28 +2,49 @@
 
 /*
  * Design tokens (documented in web/DESIGN.md). Semantic names only: components never use raw colours.
- * Light is the default; dark follows the system setting via prefers-color-scheme.
+ * Light is the default (cream paper); dark (warm ink) follows the system setting via prefers-color-scheme.
  */
 :root {
   color-scheme: light dark;
 
-  /* colour */
-  --surface: #fbfbfa;
-  --surface-raised: #ffffff;
-  --surface-sunken: #f2f2f0;
-  --text: #1b1b1a;
-  --text-muted: #62625e;
-  --border: #e4e4e0;
-  --border-strong: #cfcfca;
-  --accent: #2f5bd3;
-  --accent-soft: #e8eefc;
-  --accent-contrast: #ffffff;
-  --warning: #a34d00;
-  --warning-soft: #fdf1e6;
-  --danger: #b42318;
-  --danger-soft: #fdecea;
-  --success: #1c7a43;
-  --focus: #2f5bd3;
+  /*
+   * colour: warm cream paper + ink text, with one brick accent for identity and interaction
+   * (active nav, focus, primary action, links). Status colours are separate and always paired
+   * with text or an icon.
+   */
+  --surface: #faf7f1;
+  --surface-raised: #fffdf9;
+  --surface-sunken: #f1ece3;
+  --surface-hover: #f5f0e8;
+  --nav-surface: #f4efe6;
+  --text: #1d1a16;
+  --text-muted: #675f54;
+  --text-faint: #958c7f;
+  --border: #e7e0d4;
+  --border-strong: #d5ccbd;
+  --accent: #a3402c;
+  --accent-soft: #f5e4dc;
+  --accent-contrast: #fffdf9;
+  --warning: #8a5300;
+  --warning-soft: #f8ecd7;
+  --danger: #b3261e;
+  --danger-soft: #fbe7e4;
+  --success: #2f6b3a;
+  --info: #2d5b8a;
+  --focus: #a3402c;
+  --ink: #1d1a16; /* toast surface */
+  --ink-contrast: #faf7f1;
+
+  /* source identity (icon tiles and dots only, never the only signal) */
+  --src-drive: #2f7d45;
+  --src-gmail: #b8382d;
+  --src-calendar: #2d63a8;
+  --src-nexus: #7a4a9a;
+  --src-laptop: #5d6470;
+  --src-granola: #6b7424;
+  --src-keep: #a86f00;
+  --src-fixture: #8c8377;
+  --src-none: #675f54;
 
   /* spacing (4px grid) */
   --space-1: 4px;
@@ -34,44 +55,73 @@
   --space-8: 32px;
 
   /* radii */
-  --radius-sm: 6px;
+  --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 14px;
 
-  /* elevation */
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06);
-  --shadow-2: 0 6px 24px rgb(0 0 0 / 0.12);
+  /* elevation: hairlines first, shadow only for floating layers */
+  --shadow-1: 0 1px 2px rgb(29 26 22 / 0.05);
+  --shadow-2: 0 2px 8px rgb(29 26 22 / 0.06), 0 14px 36px rgb(29 26 22 / 0.12);
+  --shadow-focus: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+
+  /* z-index */
+  --z-sticky: 20;
+  --z-popover: 30;
+  --z-nav: 40;
+  --z-toast: 50;
 
   /* motion */
   --dur-fast: 120ms;
   --dur-base: 200ms;
+  --dur-spring: 320ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* layout */
-  --row-min: 44px;
-  --tabbar-h: 56px;
+  --row-min: 48px;
+  --tabbar-h: 60px;
+  --sidebar-w: 232px;
+  --content-w: 760px;
+  --row-bg: var(--surface);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --surface: #111111;
-    --surface-raised: #1a1a1a;
-    --surface-sunken: #0b0b0b;
-    --text: #ededeb;
-    --text-muted: #a3a39e;
-    --border: #2a2a29;
-    --border-strong: #3a3a38;
-    --accent: #8aa8ff;
-    --accent-soft: #1c2540;
-    --accent-contrast: #0b1020;
-    --warning: #f0a35e;
-    --warning-soft: #2e2113;
-    --danger: #ff8a80;
-    --danger-soft: #3a1a18;
-    --success: #6fcf97;
-    --focus: #8aa8ff;
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
-    --shadow-2: 0 8px 28px rgb(0 0 0 / 0.6);
+    --surface: #131110;
+    --surface-raised: #1b1817;
+    --surface-sunken: #221e1c;
+    --surface-hover: #201c1a;
+    --nav-surface: #171413;
+    --text: #f2ede4;
+    --text-muted: #aaa196;
+    --text-faint: #7f776d;
+    --border: #2c2724;
+    --border-strong: #3d3632;
+    --accent: #ee8a72;
+    --accent-soft: #3a221c;
+    --accent-contrast: #1d120f;
+    --warning: #e5ac52;
+    --warning-soft: #2f2414;
+    --danger: #ff8b80;
+    --danger-soft: #3a1b18;
+    --success: #86c98f;
+    --info: #8ab4e8;
+    --focus: #ee8a72;
+    --ink: #f2ede4;
+    --ink-contrast: #161312;
+
+    --src-drive: #7cc48c;
+    --src-gmail: #f08a7e;
+    --src-calendar: #86afe6;
+    --src-nexus: #c29ae0;
+    --src-laptop: #aab1bc;
+    --src-granola: #c1c870;
+    --src-keep: #e6b552;
+    --src-fixture: #91897e;
+    --src-none: #aaa196;
+
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 2px 8px rgb(0 0 0 / 0.35), 0 16px 40px rgb(0 0 0 / 0.5);
   }
 }
 
@@ -79,11 +129,13 @@
   :root {
     --dur-fast: 0ms;
     --dur-base: 0ms;
+    --dur-spring: 0ms;
   }
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
@@ -92,8 +144,12 @@
   --color-surface: var(--surface);
   --color-raised: var(--surface-raised);
   --color-sunken: var(--surface-sunken);
+  --color-hover: var(--surface-hover);
+  --color-nav: var(--nav-surface);
+  --color-info: var(--info);
   --color-text: var(--text);
   --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
   --color-accent: var(--accent);
@@ -104,8 +160,11 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-success: var(--success);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --color-ink: var(--ink);
+  --color-ink-contrast: var(--ink-contrast);
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: var(--font-stix), "STIX Two Text", Georgia, serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
 }
 
 html,
@@ -120,7 +179,14 @@ body {
 body {
   font-size: 15px;
   line-height: 1.45;
+  letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 24%, transparent);
 }
 
 :focus-visible {
@@ -133,26 +199,154 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+
+@layer components {
+/* Grouped panel: the one container style (sections, results, settings groups). */
+.panel {
+  --row-bg: var(--surface-raised);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+
+/* Source-identity icon tile: tinted square, icon in the source colour. */
+.src-tile {
+  --src: var(--src-none);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--src);
+  background: color-mix(in oklab, var(--src) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--src) 18%, transparent);
+  position: relative;
+}
+.src-tile[data-src="drive"] { --src: var(--src-drive); }
+.src-tile[data-src="gmail"] { --src: var(--src-gmail); }
+.src-tile[data-src="calendar"] { --src: var(--src-calendar); }
+.src-tile[data-src="nexus"] { --src: var(--src-nexus); }
+.src-tile[data-src="laptop"] { --src: var(--src-laptop); }
+.src-tile[data-src="granola"] { --src: var(--src-granola); }
+.src-tile[data-src="keep"] { --src: var(--src-keep); }
+.src-tile[data-src="fixture"] { --src: var(--src-fixture); }
+.src-tile[data-tone="warning"] { --src: var(--warning); }
+
+.src-dot {
+  --src: var(--src-none);
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--src);
+  flex-shrink: 0;
+}
+.src-dot[data-src="drive"] { --src: var(--src-drive); }
+.src-dot[data-src="gmail"] { --src: var(--src-gmail); }
+.src-dot[data-src="calendar"] { --src: var(--src-calendar); }
+.src-dot[data-src="nexus"] { --src: var(--src-nexus); }
+.src-dot[data-src="laptop"] { --src: var(--src-laptop); }
+.src-dot[data-src="granola"] { --src: var(--src-granola); }
+.src-dot[data-src="keep"] { --src: var(--src-keep); }
+.src-dot[data-src="fixture"] { --src: var(--src-fixture); }
+
+/* Status dot on a tile corner (Settings sources). */
+.status-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--surface-raised);
+  background: var(--text-faint);
+}
+.status-dot[data-status="ok"] { background: var(--success); }
+.status-dot[data-status="error"] { background: var(--danger); }
+.status-dot[data-status="retrying"] { background: var(--warning); }
+
+/* Rows: calm hover, a firm press. */
+.row-hit {
+  transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+@media (hover: hover) {
+  .row-hit:hover {
+    background: var(--surface-hover);
+  }
+}
+.row-hit:active {
+  background: var(--surface-sunken);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 14px;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.chip:hover {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+}
+
 .skeleton {
-  background: linear-gradient(90deg, var(--surface-sunken), var(--border), var(--surface-sunken));
-  background-size: 200% 100%;
-  animation: shimmer 1.2s linear infinite;
-  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    100deg,
+    var(--surface-sunken) 20%,
+    color-mix(in oklab, var(--surface-sunken) 55%, var(--surface-raised)) 40%,
+    var(--surface-sunken) 60%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 1.4s var(--ease) infinite;
+  border-radius: 6px;
 }
 
 @keyframes shimmer {
   from {
-    background-position: 200% 0;
+    background-position: 120% 0;
   }
   to {
-    background-position: -200% 0;
+    background-position: -120% 0;
   }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(6px) scale(0.995);
   }
   to {
     opacity: 1;
@@ -161,14 +355,23 @@ body {
 }
 
 .animate-rise {
-  animation: rise var(--dur-base) var(--ease);
+  animation: rise var(--dur-spring) var(--ease-spring) both;
 }
 
-/* Smooth open/close of descriptions without measuring heights in JS. */
+@keyframes drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Smooth spring-like open/close of descriptions without measuring heights in JS. */
 .collapse-grid {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-base) var(--ease);
+  transition: grid-template-rows var(--dur-spring) var(--ease-spring);
 }
 .collapse-grid[data-open="true"] {
   grid-template-rows: 1fr;
@@ -176,6 +379,15 @@ body {
 .collapse-grid > div {
   overflow: hidden;
   min-height: 0;
+}
+.collapse-grid > div > * {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity var(--dur-base) var(--ease), transform var(--dur-spring) var(--ease-spring);
+}
+.collapse-grid[data-open="true"] > div > * {
+  opacity: 1;
+  transform: none;
 }
 
 .pb-safe {
@@ -185,7 +397,124 @@ body {
   padding-top: env(safe-area-inset-top);
 }
 
-/* Find: hide the "type what you are looking for" hint while the command box shows a result. */
+/* Find: hide the empty-state hint while the command box shows a result. */
 main:has([data-testid="command-result"] > *) .find-hint {
   display: none;
 }
+
+@layer components {
+/* Inset hairlines between rows, starting after the icon tile. */
+.rows > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 14px;
+  height: 1px;
+  background: var(--border);
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Text fields. */
+.field {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 400;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.field:hover {
+  border-color: var(--border-strong);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--shadow-focus);
+}
+textarea.field {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+/* Buttons: pill shaped, 44px tall. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.btn-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+}
+.btn-primary:hover {
+  color: var(--accent-contrast);
+  border-color: transparent;
+  background: color-mix(in oklab, var(--accent) 88%, var(--text));
+}
+.btn-danger {
+  color: var(--danger);
+}
+.btn-danger:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.btn-solid-danger {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--surface-raised);
+  font-weight: 600;
+}
+.btn-solid-danger:hover {
+  border-color: transparent;
+  color: var(--surface-raised);
+}
+}
+
+@layer components {
+  /* Plain list (Today, Find): hairline top and bottom, no card. */
+  .list-plain {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  /* Metadata: quieter and smaller than titles, tabular figures so times line up. */
+  .meta {
+    font-size: 13px;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+.status-dot[data-status="syncing"] { background: var(--info); }

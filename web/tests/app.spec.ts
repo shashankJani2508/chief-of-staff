@@ -115,3 +115,32 @@ test("keyboard only: Tab reaches command box, tabs and rows; Enter toggles a row
   await page.keyboard.press("Enter");
   await expect(page.locator('[data-item-id="e1"] button[aria-expanded]').first()).toHaveAttribute("aria-expanded", "true");
 });
+
+test("Ctrl+K and / focus the command box; focused empty box offers suggestions that run", async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/today");
+  await expect(page.getByText("Marketing lecture")).toBeVisible();
+  await page.locator("body").click({ position: { x: 900, y: 780 } });
+  await page.keyboard.press("Control+k");
+  await expect(page.getByTestId("command-box")).toBeFocused();
+  await expect(page.getByTestId("command-suggestions")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("command-suggestions")).toHaveCount(0);
+  await page.locator("body").click({ position: { x: 900, y: 780 } });
+  await page.keyboard.press("/");
+  await expect(page.getByTestId("command-box")).toBeFocused();
+  await page.getByTestId("command-suggestions").getByRole("button").first().click();
+  await expect.poll(() => calls.filter((c) => c.url === "/api/command").length).toBe(1);
+  await expect(page.getByTestId("result-message")).toHaveText("ok");
+});
+
+test("hidden trash is not clickable until the row is hovered or focused", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/today");
+  const trash = page.getByRole("button", { name: "Delete Marketing lecture" });
+  await expect(trash).toHaveCSS("pointer-events", "none");
+  await page.locator('[data-item-id="e1"]').hover();
+  await expect(trash).toHaveCSS("pointer-events", "auto");
+});

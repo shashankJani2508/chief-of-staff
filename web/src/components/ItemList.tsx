@@ -18,11 +18,12 @@ interface Props {
   openId?: string | null;
   linkKind?: boolean; // tools: rows open their link
   label?: string;
+  tile?: "icon" | "letter";
   /** Called after an Undo restore succeeds, so a parent that re-fetched meanwhile can reload. */
   onRestored?: () => void;
 }
 
-export function ItemList({ items: rawItems, emptyText, openId, linkKind, label, onRestored }: Props) {
+export function ItemList({ items: rawItems, emptyText, openId, linkKind, label, tile, onRestored }: Props) {
   const initial = Array.isArray(rawItems) ? rawItems : EMPTY;
   const [items, setItems] = useState(initial);
   const [prev, setPrev] = useState(initial);
@@ -67,12 +68,13 @@ export function ItemList({ items: rawItems, emptyText, openId, linkKind, label, 
 
   if (items.length === 0) return emptyText ? <EmptyLine text={emptyText} /> : null;
   return (
-    <ul aria-label={label} className="divide-y divide-line">
+    <ul aria-label={label} className="rows">
       {items.map((item) => (
         <ItemRow
           key={item.id}
           item={item}
           onDelete={remove}
+          tile={tile}
           defaultOpen={openId === item.id}
           href={linkKind ? (item.description?.links?.[0]?.url ?? item.description?.actions?.find((a) => a.href)?.href ?? null) : undefined}
         />

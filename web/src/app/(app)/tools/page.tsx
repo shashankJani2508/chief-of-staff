@@ -1,13 +1,13 @@
 "use client";
 /** Tools: one-tap links (GET /api/tools) and recent drafts (GET /api/drafts) that open the draft sheet. */
 import { useEffect, useState } from "react";
-import { PenLine } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import type { DraftResult, ItemOut } from "@/lib/types";
-import { CommandBox } from "@/components/CommandBox";
+import { CommandBox, runCommand } from "@/components/CommandBox";
 import { ItemList } from "@/components/ItemList";
+import { ItemTile } from "@/components/ItemRow";
 import { DraftSheet } from "@/components/ResultView";
-import { ErrorLine, SectionHeading, SkeletonRows } from "@/components/States";
+import { EmptyState, ErrorLine, PageHeader, Panel, SectionHeading, SkeletonRows } from "@/components/States";
 
 export default function ToolsPage() {
   const [tools, setTools] = useState<ItemOut[] | null>(null);
@@ -34,37 +34,68 @@ export default function ToolsPage() {
       <div className="sticky top-0 z-20 -mx-4 bg-surface px-4 pb-2 pt-2 md:static md:mx-0 md:px-0 md:pt-0">
         <CommandBox />
       </div>
-      <h1 className="px-3 pt-3 text-lg font-semibold tracking-tight">Tools</h1>
-      {error && <ErrorLine text={error} onRetry={() => void load()} />}
-      {!tools && !error && <SkeletonRows />}
-      {tools && <ItemList items={tools} linkKind emptyText="No tools yet." label="Tools" />}
-      {draft && <DraftSheet draft={draft} onClose={() => setDraft(null)} />}
-      {drafts && drafts.length > 0 && (
+      <PageHeader title="Tools" context={tools && tools.length > 0 ? <span>Each opens in a new tab.</span> : null} />
+      {error && (
+        <Panel className="mt-4">
+          <ErrorLine text={error} onRetry={() => void load()} />
+        </Panel>
+      )}
+      {!tools && !error && (
         <>
-          <SectionHeading>Recent drafts</SectionHeading>
-          <ul className="divide-y divide-line">
-            {drafts.map((d) => (
-              <li key={d.id}>
-                <button
-                  type="button"
-                  className="flex min-h-[var(--row-min)] w-full items-center gap-3 rounded-[var(--radius-sm)] px-3 text-left hover:bg-sunken"
-                  onClick={async () => {
-                    try {
-                      const id = d.id.replace(/^draft_/, "");
-                      setDraft(await api.get<DraftResult>(`/api/drafts/${encodeURIComponent(id)}`));
-                    } catch (e) {
-                      setError(errorText(e));
-                    }
-                  }}
-                >
-                  <PenLine aria-hidden className="size-[18px] shrink-0 text-muted" />
-                  <span className="min-w-0 flex-1 truncate">{d.title}</span>
-                  {d.meta && <span className="tabular text-[13px] text-muted">{d.meta}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <SectionHeading>Your tools</SectionHeading>
+          <Panel>
+            <SkeletonRows count={3} />
+          </Panel>
         </>
+      )}
+      {tools && (
+        <section aria-label="Your tools">
+          <SectionHeading count={tools.length}>Your tools</SectionHeading>
+          <Panel>
+            {tools.length === 0 ? (
+              <EmptyState text="No tools configured yet." chip="what's due this week" onChip={() => runCommand("what's due this week")} />
+            ) : (
+              <ItemList items={tools} linkKind tile="letter" emptyText="No tools yet." label="Tools" />
+            )}
+          </Panel>
+        </section>
+      )}
+      {draft && (
+        <Panel className="animate-rise mt-6">
+          <DraftSheet draft={draft} onClose={() => setDraft(null)} />
+        </Panel>
+      )}
+      {drafts && drafts.length > 0 && (
+        <section aria-label="Recent drafts">
+          <SectionHeading count={drafts.length}>Recent drafts</SectionHeading>
+          <Panel>
+            <ul className="rows">
+              {drafts.map((d) => (
+                <li key={d.id} className="relative">
+                  <div className="px-1 py-0.5">
+                    <button
+                      type="button"
+                      className="row-hit flex min-h-[var(--row-min)] w-full items-center gap-3 rounded-[10px] px-2.5 text-left text-[15px]"
+                      onClick={async () => {
+                        try {
+                          const id = d.id.replace(/^draft_/, "");
+                          setDraft(await api.get<DraftResult>(`/api/drafts/${encodeURIComponent(id)}`));
+                        } catch (e) {
+                          setError(errorText(e));
+                        }
+                      }}
+                    >
+                      <ItemTile item={d} />
+                      <span className="min-w-0 flex-1 truncate">{d.title}</span>
+                      {d.meta && <span className="tabular shrink-0 text-[13px] text-muted">{d.meta}</span>}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <p className="px-1 pt-3 text-[12.5px] text-muted">Drafts only. Nothing is ever sent from this app.</p>
+        </section>
       )}
     </>
   );

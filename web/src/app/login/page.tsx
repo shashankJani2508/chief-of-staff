@@ -2,8 +2,10 @@
 /** Sign in with Google (all scopes on one consent screen). Dev mode button only when the API allows it. */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Lock } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import type { Me } from "@/lib/types";
+import { Monogram, Wordmark } from "@/components/Brand";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,43 +20,49 @@ export default function LoginPage() {
   }, [router]);
 
   return (
-    <main className="pt-safe mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-6">
-      <h1 className="text-xl font-semibold tracking-tight">Chief of Staff</h1>
-      <p className="text-sm text-muted">Private. Only Shashank can sign in.</p>
-      {me?.google_configured === false ? (
-        <p className="rounded-[var(--radius-md)] border border-line px-4 py-3 text-sm text-muted">
-          Google sign-in is not set up yet (see docs/GOOGLE_SETUP.md).
-          {me.dev_login_available && " Use dev mode below to try the app."}
+    <main className="pt-safe mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-10">
+      <div className="animate-rise">
+        <Monogram size={52} />
+        <h1 className="mt-6">
+          <Wordmark className="text-[36px]" />
+        </h1>
+        <p className="mt-3 flex items-center gap-2 text-[14.5px] text-muted">
+          <Lock aria-hidden className="size-3.5" /> Private. Only Shashank can sign in.
         </p>
-      ) : (
-        <a
-          href="/api/auth/login"
-          className="flex min-h-12 items-center justify-center rounded-[var(--radius-md)] bg-accent px-4 font-semibold text-accent-contrast"
-        >
-          Sign in with Google
-        </a>
-      )}
-      {me?.dev_login_available && (
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await api.post("/api/auth/dev-login");
-              router.replace("/today");
-            } catch (e) {
-              setError(errorText(e));
-            }
-          }}
-          className="min-h-12 rounded-[var(--radius-md)] border border-line px-4 text-sm hover:bg-sunken"
-        >
-          Continue in dev mode
-        </button>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
+      </div>
+      <div className="mt-8 space-y-3">
+        {me?.google_configured === false ? (
+          <p className="panel px-4 py-3.5 text-sm text-muted">
+            Google sign-in is not set up yet (see docs/GOOGLE_SETUP.md).
+            {me.dev_login_available && " Use dev mode below to try the app."}
+          </p>
+        ) : (
+          <a href="/api/auth/login" className="btn btn-primary min-h-12 w-full text-[15px]">
+            Sign in with Google
+          </a>
+        )}
+        {me?.dev_login_available && (
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await api.post("/api/auth/dev-login");
+                router.replace("/today");
+              } catch (e) {
+                setError(errorText(e));
+              }
+            }}
+            className="btn min-h-12 w-full"
+          >
+            Continue in dev mode
+          </button>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+      </div>
     </main>
   );
 }
