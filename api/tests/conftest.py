@@ -49,7 +49,8 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from api.config import REPO_ROOT, get_settings  # noqa: E402
 
-TEST_DB = "cos_test"
+# One database per test process, so parallel test runs never collide.
+TEST_DB = os.environ.get("COS_TEST_DB") or f"cos_test_{os.getpid()}"
 logging.getLogger("pgserver").setLevel(logging.CRITICAL)  # silence its atexit chatter
 
 
@@ -84,6 +85,15 @@ def _database() -> Iterator[str]:
     import api.features  # noqa: F401  (register handlers/jobs like the real app)
 
     yield url
+    from api.db import get_engine
+
+    get_engine().dispose()
+    try:
+        base = url.rsplit("/", 1)[0].replace("postgresql+psycopg://", "postgresql://")
+        with psycopg.connect(base + "/postgres", autocommit=True) as conn:
+            conn.execute(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)')
+    except Exception:  # noqa: S110 (a leftover test database is harmless)
+        pass
 
 
 def _truncate_all(db: Session) -> None:
