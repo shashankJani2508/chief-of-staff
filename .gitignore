@@ -1,0 +1,36 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+agent/device_token*
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+# Node / Next.js
+node_modules/
+.next/
+out/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/next-env.d.ts
+*.tsbuildinfo
+# Local databases and data
+.pgdata/
+*.db
+*.sqlite
+*.sqlite3
+agent/queue/
+agent/state/
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

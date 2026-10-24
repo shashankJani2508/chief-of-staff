@@ -1,0 +1,30 @@
+[project]
+name = "chief-of-staff"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["web", ".venv", ".pgdata", ".pgdata-test"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "W"]
+ignore = ["S101", "S311", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"api/tests/**" = ["S105", "S106"]
+"agent/tests/**" = ["S105", "S106"]
+"api/migrations/**" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = false
+check_untyped_defs = true
+exclude = ["web/", "api/migrations/"]
+
+[tool.pytest.ini_options]
+testpaths = ["api/tests", "agent/tests"]
+addopts = "-q -p no:cacheprovider"
+filterwarnings = ["ignore::DeprecationWarning"]
