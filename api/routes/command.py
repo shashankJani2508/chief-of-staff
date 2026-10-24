@@ -54,6 +54,10 @@ def _chip(intent: str, res: RouterResult, text: str) -> Chip:
 
 def build_result(res: RouterResult, body: CommandIn, db: DB) -> CommandResultOut:
     text = body.text
+    on_find_tab = body.context.get("tab") == "find"
+    if on_find_tab and (res.intent == "unclear" or (res.ambiguous and "find_file" in (res.intent, *res.alternatives))):
+        # On the Find tab a bare word means "search my files": no chips needed.
+        res = res.model_copy(update={"intent": "find_file", "ambiguous": False, "alternatives": []})
     if res.intent == "unclear":
         t = text.strip()
         return ChipsResult(text=UNCLEAR_TEXT, chips=[
