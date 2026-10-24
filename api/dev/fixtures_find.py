@@ -89,7 +89,9 @@ FIXTURES: list[dict[str, Any]] = [
         "path": "Fixture Gmail › Inbox", "doc_type": "email", "course": None, "term": None,
         "modified": datetime(2026, 10, 18, 6, 15, tzinfo=UTC),
         "about": "Fixture data: a fictional email from the Placement Cell asking for updated CVs.",
-        "extra": {"from": "Placement Cell (fixture)"},
+        "extra": {"from": "Placement Cell (fixture) <placement.cell@example.com>",
+                  "to": "Students (fixture) <students@example.com>",
+                  "reply_to": "Placement Desk (fixture) <placement.desk@example.com>"},
         "passages": _p(
             ('Email "Updated CV attached" · Placement Cell (fixture) · 18 Oct 2026',
              "Dear students, please upload your updated CV to the placement portal by Friday 31 "

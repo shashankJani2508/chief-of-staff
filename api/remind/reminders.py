@@ -3,13 +3,18 @@
 Why it can never double-send: (1) the job runs under the scheduler's advisory lock, (2) rows are
 claimed with SELECT ... FOR UPDATE SKIP LOCKED, (3) status flips to "sent" in the same transaction as
 the push, and (4) api.push.send_push has a unique dedupe key per reminder id.
+
+Date-only deadlines (a due date but no time, e.g. from a Nexus snapshot; payload["has_time"] is
+False and due_at is 00:00 IST of the due day) get one "date_only" reminder on the due day at the
+time in the Setting row "dateonly_reminder_time" ("HH:MM", 24-hour IST; default 09:00). They count
+as due until the end of that day.
 """
 
 from __future__ import annotations
 
 import logging
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -17,13 +22,15 @@ from sqlalchemy.orm import Session
 
 from api.config import get_settings
 from api.models import Item, Reminder, Setting
-from api.remind.clock import fmt_due, fmt_time, now_utc
+from api.remind.clock import fmt_due, fmt_time, ist_at, now_utc, to_ist
 from api.scheduler import job
 
 log = logging.getLogger("cos.remind")
 
 LEAD = timedelta(minutes=60)
 REMINDABLE_KINDS = ("deadline", "task")
+DATEONLY_TIME_KEY = "dateonly_reminder_time"  # Setting key: "HH:MM" (IST, 24-hour)
+DEFAULT_DATEONLY_TIME = time(9, 0)
 
 
 def _late_grace() -> timedelta:
@@ -34,6 +41,37 @@ def _late_grace() -> timedelta:
 def task_at_time_push_enabled(db: Session) -> bool:
     row = db.get(Setting, "task_at_time_push")
     return bool(row and row.value is True)  # default off (open question for Shashank)
+
+
+def dateonly_reminder_time(db: Session) -> time:
+    """When a date-only deadline is reminded on its due day (IST). Setting "dateonly_reminder_time"
+    holds "HH:MM"; missing or malformed -> 09:00."""
+    row = db.get(Setting, DATEONLY_TIME_KEY)
+    if row is not None and isinstance(row.value, str):
+        try:
+            hh, mm = row.value.strip().split(":")
+            return time(int(hh), int(mm))
+        except ValueError:
+            log.warning("bad %s setting; using default", DATEONLY_TIME_KEY)
+    return DEFAULT_DATEONLY_TIME
+
+
+def is_date_only(item: Item) -> bool:
+    return item.kind == "deadline" and (item.payload or {}).get("has_time") is False
+
+
+def dateonly_fire_at(db: Session, item: Item) -> datetime:
+    assert item.due_at is not None
+    t = dateonly_reminder_time(db)
+    return ist_at(to_ist(item.due_at).date(), t.hour, t.minute)
+
+
+def due_cutoff(item: Item) -> datetime:
+    """The moment the item stops being "upcoming": due_at, or the end of the IST day if date-only."""
+    assert item.due_at is not None
+    if is_date_only(item):
+        return ist_at(to_ist(item.due_at).date() + timedelta(days=1), 0)
+    return item.due_at
 
 
 def is_active(item: Item) -> bool:
@@ -64,9 +102,16 @@ def schedule_for_item(db: Session, item: Item, *, now: datetime | None = None) -
         return []
     if item.kind == "task" and (item.payload or {}).get("has_time") is False:
         return []
-    if item.due_at <= now:
+    if due_cutoff(item) <= now:
         return []  # already due: shown as overdue, never reminded
     out: list[Reminder] = []
+    if is_date_only(item):
+        r = _ensure(db, item, "date_only", dateonly_fire_at(db, item))
+        if r is not None:
+            out.append(r)
+            if r.status == "pending" and r.fire_at <= now:
+                _send(db, r, item, now, late=False)
+        return out
     r = _ensure(db, item, "t_minus_60", item.due_at - LEAD)
     if r is not None:
         out.append(r)
@@ -101,6 +146,8 @@ def reminder_text(item: Item, now: datetime, *, kind: str = "t_minus_60", late: 
     assert item.due_at is not None
     if kind == "at_time":
         return f"Now: {item.title}"
+    if kind == "date_only":
+        return f"Due today: {item.title}" + (" (late)" if late else "")
     minutes = math.ceil((item.due_at - now).total_seconds() / 60)
     lead = "Due in 1 hour" if minutes >= 55 else f"Due in {max(minutes, 1)} min"
     text = f"{lead}: {item.title} · {fmt_time(item.due_at)}"
@@ -129,13 +176,15 @@ def check_reminders(db: Session, now: datetime | None = None) -> dict[str, int]:
     ).all()
     for r, item in rows:
         expected_fire = None if item.due_at is None else (
-            item.due_at if r.kind == "at_time" else item.due_at - LEAD
+            item.due_at if r.kind == "at_time"
+            else (dateonly_fire_at(db, item) if is_date_only(item) else None) if r.kind == "date_only"
+            else item.due_at - LEAD
         )
         if not is_active(item) or item.due_at is None or expected_fire != r.fire_at:
             r.status = "cancelled"
             stats["cancelled"] += 1
             continue
-        if r.kind != "at_time" and item.due_at <= now:
+        if r.kind != "at_time" and due_cutoff(item) <= now:
             r.status = "cancelled"  # deadline passed while we were down: it shows as overdue instead
             stats["cancelled"] += 1
             continue

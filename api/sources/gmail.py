@@ -1,7 +1,9 @@
 """Gmail connector (scope gmail.readonly). Read-only: users.getProfile, messages.list/get,
 messages.attachments.get and history.list only. Nothing is sent, labelled, archived or marked read.
 
-Scope of sync (Q7): messages after GMAIL_SINCE (YYYY-MM-DD); empty -> nothing is synced.
+Scope of sync (Q7): messages after GMAIL_SINCE (YYYY-MM-DD). Empty -> the last 90 days
+(GMAIL_DEFAULT_DAYS before today in IST). That default date is computed once and kept in the cursor
+("since_default": true), so it does not move every day and force a daily full re-listing.
 
 Incremental strategy (verified in the bundled gmail.v1 discovery doc for history.list): keep the
 mailbox historyId in sources.cursor and call history.list(startHistoryId=...). "Supplying an invalid
@@ -21,9 +23,10 @@ from __future__ import annotations
 import base64
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -33,10 +36,13 @@ from api.sources.base import DocumentRef, get_source_row
 
 log = logging.getLogger("cos.sources.gmail")
 
+IST = ZoneInfo("Asia/Kolkata")
+
 SOURCE_TYPE = "gmail"
 NUM_RETRIES = 4  # googleapiclient retries 429/5xx with exponential backoff
 ATTACHMENT_EXT = (".pdf", ".docx", ".pptx", ".xlsx")
 SKIP_LABELS = {"DRAFT", "SPAM", "TRASH"}
+GMAIL_DEFAULT_DAYS = 90  # GMAIL_SINCE empty -> this many days back
 
 
 # ---- pure helpers (unit-tested) -----------------------------------------------------------------
@@ -157,6 +163,16 @@ def _date_text(dt: datetime) -> str:
         return dt.strftime("%d %b %Y")
 
 
+def effective_since(setting: str, cursor: dict[str, Any], *, today: date | None = None) -> tuple[str, bool]:
+    """(YYYY-MM-DD to sync from, whether it is the 90-day default)."""
+    if setting.strip():
+        return setting.strip(), False
+    if cursor.get("since_default") and cursor.get("since"):
+        return str(cursor["since"]), True
+    today = today or datetime.now(IST).date()
+    return (today - timedelta(days=GMAIL_DEFAULT_DAYS)).isoformat(), True
+
+
 # ---- adapter ------------------------------------------------------------------------------------
 
 
@@ -217,11 +233,9 @@ class GmailAdapter:
                 return added, deleted, latest
 
     def list_changed(self, db: Session, since: datetime | None) -> list[DocumentRef]:
-        gmail_since = get_settings().gmail_since.strip()
-        if not gmail_since:
-            return []
         row = get_source_row(db, SOURCE_TYPE)
         cursor = dict(row.cursor or {})
+        gmail_since, is_default = effective_since(get_settings().gmail_since, cursor)
         added: list[str] = []
         deleted: list[str] = []
         new_hid: str | None = None
@@ -237,6 +251,8 @@ class GmailAdapter:
                           .get("historyId"))
             added = self._full_list(db, gmail_since)
         row.cursor = {"history_id": new_hid, "since": gmail_since}
+        if is_default:
+            row.cursor["since_default"] = True
         gone = set(deleted)
         refs = [DocumentRef(SOURCE_TYPE, mid, "Email", deleted=True) for mid in dict.fromkeys(deleted)]
         refs += [DocumentRef(SOURCE_TYPE, mid, "Email") for mid in dict.fromkeys(added) if mid not in gone]
@@ -259,8 +275,10 @@ class GmailAdapter:
         ref.link = gmail_link(thread_id)
         ref.mime = "message/rfc822"
         ref.path = f"Gmail › {subject}"
+        # from/to/reply_to are the raw headers (encrypted with the document); drafts reply to
+        # reply_to when the sender set one, else to from.
         ref.extra = {"subject": subject, "from": h.get("from", ""), "to": h.get("to", ""),
-                     "date": sent.isoformat(), "thread_id": thread_id}
+                     "reply_to": h.get("reply-to", ""), "date": sent.isoformat(), "thread_id": thread_id}
 
         date_text = _date_text(sent)
         passages = list(email_passages(subject, _sender_name(h.get("from", "")), date_text,

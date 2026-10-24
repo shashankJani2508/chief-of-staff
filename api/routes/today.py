@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field
 from api.deps import DB, User
 from api.models import Item
 from api.remind import brief as brief_mod
-from api.remind.clock import fmt_datetime, fmt_due, now_utc
-from api.remind.reminders import upcoming
+from api.remind.clock import fmt_date, fmt_datetime, fmt_due, now_utc
+from api.remind.reminders import is_date_only, upcoming
 from api.remind.tasks import capture, complete_task
 from api.remind.today import today_payload
 from api.schemas import AddedResult, DescField, Description, ItemOut
@@ -94,7 +94,8 @@ def upcoming_reminders(db: DB, user: User) -> list[ItemOut]:
     for r, item in upcoming(db, 5):
         fields = [DescField(label="Reminder", value=fmt_datetime(r.fire_at))]
         if item.due_at:
-            fields.append(DescField(label="Due", value=fmt_datetime(item.due_at)))
+            due = f"{fmt_date(item.due_at)} (no time given)" if is_date_only(item) else fmt_datetime(item.due_at)
+            fields.append(DescField(label="Due", value=due))
         rows.append(ItemOut(id=f"reminder_{r.id}", kind=item.kind, title=item.title,  # type: ignore[arg-type]
                             meta=fmt_due(r.fire_at, now), due_at=item.due_at, fixture=item.source_type == "fixture",
                             description=Description(fields=fields)))

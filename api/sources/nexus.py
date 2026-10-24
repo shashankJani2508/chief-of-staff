@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.models import Item, Setting
-from api.remind.clock import fmt_date, fmt_due, now_utc
+from api.remind.clock import fmt_date, fmt_due, ist_at, now_utc, to_ist
 from api.remind.reminders import cancel_for_item, schedule_for_item
 from api.remind.render import add_history, set_note
 from api.scheduler import job
@@ -50,6 +50,11 @@ class NexusDeadline:
     link: str | None = None
     description: str | None = None
     created: str | None = None  # only used for the fallback id
+    # True when Nexus gives a due DATE but no time: only the IST date of due_at is used. The item is
+    # stored at 00:00 IST of that day with payload has_time=False, shown as a day, due until day end,
+    # and reminded once that day at the "dateonly_reminder_time" setting (default 09:00 IST; see
+    # api/remind/reminders.py). No time is invented for display.
+    date_only: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -57,8 +62,20 @@ class NexusDeadline:
         return self.nexus_id or stable_deadline_id(self.course, self.title, self.created)
 
 
+def _due(d: NexusDeadline, tz: Any) -> datetime:
+    if d.date_only:
+        return ist_at(to_ist(d.due_at).date(), 0).astimezone(tz)
+    return d.due_at.astimezone(tz)
+
+
+def _due_label(d: NexusDeadline, due: datetime, now: datetime) -> str:
+    return fmt_date(due) if d.date_only else fmt_due(due, now)
+
+
 def _payload(d: NexusDeadline, source_type: str, old: dict[str, Any] | None) -> dict[str, Any]:
     fields = []
+    if d.date_only:
+        fields.append({"label": "Due", "value": f"{fmt_date(d.due_at)} (no time given)"})
     if d.course:
         fields.append({"label": "Course", "value": d.course})
     fields.append({"label": "Source", "value": "Nexus" if source_type == "nexus" else source_type.title()})
@@ -66,7 +83,10 @@ def _payload(d: NexusDeadline, source_type: str, old: dict[str, Any] | None) -> 
         fields.append({"label": "About", "value": d.description[:2000]})
     links = [{"label": "Open on Nexus", "url": d.link}] if d.link else []
     keep = {k: v for k, v in (old or {}).items() if k in ("history", "note")}
-    return {**keep, "fields": fields, "links": links, "course": d.course}
+    out = {**keep, "fields": fields, "links": links, "course": d.course}
+    if d.date_only:
+        out["has_time"] = False
+    return out
 
 
 def apply_deadline_snapshot(
@@ -91,7 +111,7 @@ def apply_deadline_snapshot(
         if sid in seen:
             continue
         seen.add(sid)
-        due = d.due_at.astimezone(now.tzinfo)
+        due = _due(d, now.tzinfo)
         item = existing.get(sid)
         if item is None:
             item = Item(kind="deadline", source_type=source_type, source_id=sid, title=d.title[:300], due_at=due,
@@ -115,14 +135,15 @@ def apply_deadline_snapshot(
             item.due_at = due
             item.changed_at = now
             add_history(
-                db, item, "moved", f"Moved from {fmt_due(old, now) if old else 'no date'} to {fmt_due(due, now)}",
+                db, item, "moved", f"Moved from {fmt_due(old, now) if old else 'no date'} to {_due_label(d, due, now)}",
                 detail={"from": old.isoformat() if old else None, "to": due.isoformat()}, now=now,
             )
             cancel_for_item(db, item)
             schedule_for_item(db, item, now=now)
             if item.dismissed_at is None:
                 send_push(db, dedupe_key=f"moved:{item.id}:{due.isoformat()}",
-                          title=f"Deadline moved: {item.title} → {fmt_due(due, now)}", url=f"/today?open={item.id}")
+                          title=f"Deadline moved: {item.title} → {_due_label(d, due, now)}",
+                          url=f"/today?open={item.id}")
             stats["moved"] += 1
         else:
             stats["unchanged"] += 1

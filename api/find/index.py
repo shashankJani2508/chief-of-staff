@@ -19,12 +19,13 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from api.config import get_settings
 from api.embeddings import get_embedder
 from api.llm import LLMError, PersonalDataBlocked
 from api.models import Document, Passage, Setting, utcnow
 from api.parsing import ParsedPassage
 from api.scheduler import job
-from api.schemas import DescField, DescLink, Description, ItemOut
+from api.schemas import DescField, DescLink, Description, ItemAction, ItemOut
 from api.sources.base import DocumentRef
 
 log = logging.getLogger("cos.find.index")
@@ -205,6 +206,12 @@ def document_to_item(doc: Document) -> ItemOut:
         links.append(DescLink(label=label, url=doc.link))
     tags = [t for t in (doc.term, doc.course, doc.project) if t]
     fixture = doc.source_type == "fixture"
+    actions: list[ItemAction] = []
+    if kind == "email" and doc.source_type in ("gmail", "fixture"):
+        # The trailing space leaves the cursor ready for the instruction ("/draft doc_7 saying ...").
+        actions.append(ItemAction(label="Draft reply", command=f"/draft doc_{doc.id} "))
+        if doc.link:
+            actions.append(ItemAction(label="Open in Gmail", href=doc.link))
     return ItemOut(
         id=f"doc_{doc.id}",
         kind=kind,  # type: ignore[arg-type]
@@ -212,7 +219,7 @@ def document_to_item(doc: Document) -> ItemOut:
         meta=meta,
         fixture=fixture,
         description=Description(
-            fields=fields, links=links, tags=tags,
+            fields=fields, links=links, tags=tags, actions=actions,
             note="Fixture data (development only)" if fixture else None,
         ),
         dismiss_url=f"/api/documents/{doc.id}/dismiss",
@@ -265,6 +272,32 @@ def backfill_embeddings(db: Session, *, batch: int = 100) -> int:
     return done
 
 
+def backfill_descriptions(db: Session, *, limit: int = 20) -> int:
+    """Describe documents that have no AI description yet: real-source documents were skipped while
+    GEMINI_DATA_POLICY was fixtures_only, so once it is "all" they are caught up here, `limit` per
+    run (one fast LLM call each). `_describe` keeps tags_locked tags. Returns how many were described."""
+    q = (select(Document)
+         .where(Document.ai_description.is_(None), Document.deleted_at.is_(None),
+                Document.dismissed_at.is_(None), Document.content_hash.is_not(None))
+         .order_by(Document.modified_at.desc().nulls_last(), Document.id))
+    if not get_settings().personal_data_to_llm_allowed:
+        q = q.where(Document.source_type == "fixture")  # real text never goes out under fixtures_only
+    done = 0
+    for doc in db.scalars(q.limit(limit)).all():
+        passages = [ParsedPassage(p.location, p.text, p.position) for p in
+                    sorted(doc.passages, key=lambda p: p.position)]
+        if not passages:
+            continue
+        _describe(doc, passages, personal=doc.source_type != "fixture")
+        done += int(doc.ai_description is not None)
+    db.flush()
+    if done:
+        _invalidate_bm25()  # descriptions feed the title/description boost
+    log.info("description backfill count=%d", done)
+    return done
+
+
 @job("embedding_backfill", minutes=30)
 def _backfill_job(db: Session) -> None:
     backfill_embeddings(db)
+    backfill_descriptions(db)

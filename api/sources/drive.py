@@ -1,8 +1,16 @@
 """Google Drive connector (scope drive.readonly). Read-only: only files.list / files.get / files.export
 are ever called; nothing is written, moved or trashed in Drive.
 
-Scope of sync (Q5): only the folders in DRIVE_FOLDER_IDS, walked recursively, plus "Shared with me"
-when DRIVE_INCLUDE_SHARED is true. Empty folder list -> nothing is synced.
+Scope of sync (Q5): the folders in DRIVE_FOLDER_IDS, walked recursively, plus "Shared with me"
+when DRIVE_INCLUDE_SHARED is true. Empty folder list -> every non-trashed file Shashank OWNS in My
+Drive (files shared with him stay excluded unless DRIVE_INCLUDE_SHARED):
+q = "'<his email>' in owners and trashed = false and mimeType != '<folder mime>'". Each term is a
+documented example on https://developers.google.com/workspace/drive/api/guides/search-files
+("'test@example.org' in owners", "trashed = false", "mimeType != 'application/vnd.google-apps.folder'").
+His address comes from about.get(fields="user(emailAddress)") (drive.readonly is an allowed scope,
+https://developers.google.com/workspace/drive/api/reference/rest/v3/about/get) rather than the 'me'
+alias, which those pages do not document. Owned files have no folder walk, so their path is
+"Google Drive › My Drive".
 
 Incremental strategy (decided): a metadata walk with files.list each run, comparing each file's
 modifiedTime to the cursor and the seen-id set to the previous run's set.
@@ -122,6 +130,14 @@ class DriveAdapter:
             if not token:
                 return out
 
+    def _owned_query(self, db: Session) -> str:
+        about = self.svc(db).about().get(fields="user(emailAddress)").execute(num_retries=NUM_RETRIES)
+        # An address never legitimately contains a quote or backslash; drop them so q stays well-formed.
+        email = str((about.get("user") or {}).get("emailAddress") or "").translate({ord("'"): None, ord("\\"): None})
+        if not email:
+            raise RuntimeError("Drive did not return the account email")
+        return f"'{email}' in owners and trashed = false and mimeType != '{FOLDER_MIME}'"
+
     def _walk(self, db: Session, root_id: str) -> list[tuple[dict[str, Any], str]]:
         """All non-folder files under root (recursive) with their human folder path."""
         root = self.svc(db).files().get(fileId=root_id, fields="id, name", supportsAllDrives=True) \
@@ -153,6 +169,8 @@ class DriveAdapter:
         files: list[tuple[dict[str, Any], str]] = []
         for fid in folder_ids:
             files.extend(self._walk(db, fid))
+        if not folder_ids:
+            files.extend((f, "Google Drive › My Drive") for f in self._list(db, self._owned_query(db)))
         if s.drive_include_shared:
             files.extend((f, "Google Drive › Shared with me") for f in self._list(db, "sharedWithMe = true")
                          if f.get("mimeType") != FOLDER_MIME)

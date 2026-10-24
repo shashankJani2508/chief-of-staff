@@ -120,10 +120,11 @@ def test_drive_walk_paths_cursor_and_removal(db: Session, drive_on: None) -> Non
     assert sorted((r.source_id, r.deleted) for r in refs) == [("a", True), ("b", True)]
 
 
-def test_drive_empty_folder_list_syncs_nothing(db: Session, drive_on: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(get_settings(), "drive_folder_ids", "")
+def test_drive_folder_list_set_skips_owned_listing(db: Session, drive_on: None) -> None:
+    # With folders chosen, only those folders are walked (the empty-list "owned files" mode is
+    # covered in test_find_gaps.py).
     files = FakeFiles({"root1": [_f("a", "x.txt", "text/plain")]}, {})
-    assert DriveAdapter(FakeDrive(files)).list_changed(db, None) == []
+    assert [r.source_id for r in DriveAdapter(FakeDrive(files)).list_changed(db, None)] == ["a"]
 
 
 def test_drive_export_and_download(db: Session, drive_on: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -265,9 +266,11 @@ def test_gmail_history_404_falls_back_to_full(db: Session, monkeypatch: pytest.M
     assert get_source_row(db, "gmail").cursor == {"history_id": "100", "since": "2026-07-01"}
 
 
-def test_gmail_empty_since_syncs_nothing(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_gmail_empty_since_uses_default_window(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(get_settings(), "gmail_since", "")
-    assert GmailAdapter(FakeGmail()).list_changed(db, None) == []
+    svc = FakeGmail()
+    assert [r.source_id for r in GmailAdapter(svc).list_changed(db, None)] == ["m1"]
+    assert svc.list_q and svc.list_q[0].startswith("after:")
 
 
 def test_gmail_fetch_fills_metadata_and_attachment(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:

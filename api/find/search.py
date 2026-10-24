@@ -28,6 +28,11 @@ CANDIDATES = 50
 # "matches" every document). Calibrated on the 7 fixture docs with gemini-embedding-2 @ 768: relevant
 # hits 0.25-0.29, unrelated queries >= 0.45. UNVERIFIED on real data; revisit once real files are indexed.
 VECTOR_MAX_DISTANCE = 0.35
+# Documents whose scores are within this fraction of each other are a tie for practical purposes
+# (e.g. "my CV" scoring CV_v2 0.4% above CV_v3); inside a tie the most recently modified wins.
+NEAR_TIE_REL = 0.05
+# A query naming a CV wants the current one: every CV row is listed newest first.
+CV_WORDS = {"cv", "cvs", "resume", "resumes", "résumé", "résumés"}
 
 
 def rrf(rankings: list[list[int]], k: int = RRF_K) -> dict[int, float]:
@@ -124,5 +129,34 @@ def search_documents(
         score = ps[0].score + 0.1 * sum(p.score for p in ps[1:3])
         score += 2 * boost * _overlap(qtok, d.title) + boost * _overlap(qtok, d.ai_description)
         scored.append(ScoredDocument(did, d.title, d.source_type, d.doc_type, d.modified_at, score, ps[:3]))
-    scored.sort(key=lambda s: (s.score, s.modified_at.timestamp() if s.modified_at else 0), reverse=True)
-    return scored[:limit]
+    scored.sort(key=lambda s: (s.score, _ts(s)), reverse=True)
+    ranked = prefer_recent_near_ties(scored)
+    if (filters or {}).get("doc_type") == "cv" or CV_WORDS & set(bm25.tokenize(query)):
+        ranked = cv_newest_first(ranked)
+    return ranked[:limit]
+
+
+def _ts(s: ScoredDocument) -> float:
+    return s.modified_at.timestamp() if s.modified_at else 0.0
+
+
+def prefer_recent_near_ties(ranked: list[ScoredDocument], rel: float = NEAR_TIE_REL) -> list[ScoredDocument]:
+    """Input sorted by score desc. Runs of documents within `rel` of the run's top score are
+    re-ordered newest first; the order between runs is unchanged."""
+    out: list[ScoredDocument] = []
+    i = 0
+    while i < len(ranked):
+        top = ranked[i].score
+        j = i + 1
+        while j < len(ranked) and ranked[j].score >= top * (1 - rel):
+            j += 1
+        out.extend(sorted(ranked[i:j], key=_ts, reverse=True))
+        i = j
+    return out
+
+
+def cv_newest_first(ranked: list[ScoredDocument]) -> list[ScoredDocument]:
+    """The slots held by CV documents are refilled with those CVs newest first; other rows keep
+    their place."""
+    cvs = iter(sorted((s for s in ranked if s.doc_type == "cv"), key=_ts, reverse=True))
+    return [next(cvs) if s.doc_type == "cv" else s for s in ranked]

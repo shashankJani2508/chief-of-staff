@@ -19,14 +19,15 @@ import logging
 import re
 import secrets
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.config import TIMEZONE, get_settings
-from api.dates import fmt_day, fmt_time, now_utc, parse_when
+from api.dates import fmt_day, fmt_time, now_utc, parse_when, to_ist
 from api.models import CalendarProposal
 from api.schemas import AddedResult, CommandResultOut, DescField, Description, ItemOut, MessageResult, ProposalResult
 
@@ -35,6 +36,10 @@ log = logging.getLogger("cos.actions.schedule")
 TOKEN_TTL = timedelta(minutes=15)
 UNDO_WINDOW = timedelta(seconds=30)
 DEFAULT_DURATION = timedelta(hours=1)
+# A day but no start time ("block 2 hours tomorrow"): the first free slot in this IST window,
+# judged from the calendar's events (read-only events.list); without Google, 10:00 IST.
+FREE_WINDOW = (time(9, 0), time(21, 0))
+FALLBACK_START = time(10, 0)
 
 
 class ActionError(Exception):
@@ -93,34 +98,91 @@ def _overlaps(db: Session, calendar_id: str, start: datetime, end: datetime) -> 
     return [str(e.get("summary") or "(busy)") for e in resp.get("items", [])], None
 
 
+def _ist(day: date, t: time) -> datetime:
+    return datetime.combine(day, t, tzinfo=ZoneInfo(TIMEZONE)).astimezone(UTC)
+
+
+def _event_span(e: dict[str, Any]) -> tuple[datetime, datetime] | None:
+    """(start, end) of a timed event; all-day events (start.date only) don't block a slot."""
+    try:
+        s, en = e["start"]["dateTime"], e["end"]["dateTime"]
+        return (datetime.fromisoformat(s.replace("Z", "+00:00")), datetime.fromisoformat(en.replace("Z", "+00:00")))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def first_free_slot(busy: list[tuple[datetime, datetime]], lo: datetime, hi: datetime,
+                    length: timedelta) -> datetime | None:
+    """Earliest start in [lo, hi - length] that overlaps no busy span."""
+    t = lo
+    for s, e in sorted(busy):
+        if e <= t:
+            continue
+        if s >= t + length:
+            break
+        t = max(t, e)
+    return t if t + length <= hi else None
+
+
+def _pick_start(db: Session, calendar_id: str, day: date, length: timedelta,
+                now: datetime) -> tuple[datetime, str]:
+    """Start time + the note saying how it was chosen."""
+    from api.google_client import GoogleNotConnected, google_service
+
+    lo, hi = _ist(day, FREE_WINDOW[0]), _ist(day, FREE_WINDOW[1])
+    lo = max(lo, now.replace(second=0, microsecond=0))
+    fallback = _ist(day, FALLBACK_START)
+    try:
+        resp = google_service(db, "calendar", "v3").events().list(
+            calendarId=calendar_id, timeMin=lo.isoformat(), timeMax=hi.isoformat(),
+            singleEvents=True, orderBy="startTime", maxResults=250,
+        ).execute()
+    except GoogleNotConnected:
+        return fallback, "No start time given and Google isn't connected, so I proposed 10:00 AM."
+    except Exception as exc:
+        log.warning("free-slot check failed type=%s", type(exc).__name__)
+        return fallback, "No start time given and I couldn't read your calendar, so I proposed 10:00 AM."
+    busy = [sp for sp in (_event_span(e) for e in resp.get("items", [])) if sp]
+    start = first_free_slot(busy, lo, hi, length) if lo < hi else None
+    if start is None:
+        return fallback, "No start time given and no free slot between 9 AM and 9 PM, so I proposed 10:00 AM."
+    return start, "No start time given, so I picked the first free slot between 9 AM and 9 PM."
+
+
 def propose(db: Session, text: str, entities: dict[str, Any], *, now: datetime | None = None) -> CommandResultOut:
     now = now or now_utc()
     dt_text = entities.get("datetime_text") if isinstance(entities.get("datetime_text"), str) else None
     when = parse_when(dt_text or text, now) or (parse_when(text, now) if dt_text else None)
-    if when is None or not when.has_time:
+    if when is None:
         return MessageResult(text="When should I block it? e.g. block Sat 10 to 12 for FSA revision")
     notes: list[str] = []
-    end = when.end
-    if end is None or end <= when.start:
-        end = when.start + (when.duration or DEFAULT_DURATION)
-        if when.duration is None:
-            notes.append("No length given, so I proposed 1 hour.")
-    title = title_from(text, dt_text)
     calendar_id = get_settings().calendar_id
+    start = when.start
+    end = when.end
+    if not when.has_time:
+        length = when.duration or DEFAULT_DURATION
+        start, how = _pick_start(db, calendar_id, to_ist(when.start).date(), length, now)
+        end = start + length
+        notes.append(how)
+    if end is None or end <= start:
+        end = start + (when.duration or DEFAULT_DURATION)
+    if when.duration is None and when.end is None:
+        notes.append("No length given, so I proposed 1 hour.")
+    title = title_from(text, dt_text)
     token = secrets.token_urlsafe(24)
     p = CalendarProposal(
-        title=title, start_at=when.start, end_at=end, calendar_id=calendar_id,
+        title=title, start_at=start, end_at=end, calendar_id=calendar_id,
         confirm_token_hash=_hash(token), token_expires_at=now + TOKEN_TTL, status="proposed",
     )
     db.add(p)
     db.flush()
-    overlaps, check_note = _overlaps(db, calendar_id, when.start, end)
+    overlaps, check_note = _overlaps(db, calendar_id, start, end)
     fields = [DescField(label="Calendar", value=calendar_id)]
     fields += [DescField(label="Overlaps with", value=o) for o in overlaps]
     if check_note:
         notes.append(check_note)
     item = ItemOut(
-        id=f"proposal_{p.id}", kind="proposal", title=f"{title} · {span_label(when.start, end)}",
+        id=f"proposal_{p.id}", kind="proposal", title=f"{title} · {span_label(start, end)}",
         description=Description(fields=fields, note=" ".join(notes) or None),
     )
     log.info("proposal created id=%s overlaps=%d", p.id, len(overlaps))

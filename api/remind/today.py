@@ -47,7 +47,8 @@ def _course_of(item: Item) -> str:
 
 
 def _dateless(item: Item) -> bool:
-    return item.kind == "task" and (item.payload or {}).get("has_time") is False
+    """A due date without a time: date-only tasks and date-only (e.g. Nexus) deadlines."""
+    return item.kind in DUE_KINDS and (item.payload or {}).get("has_time") is False
 
 
 def collect(db: Session, now: datetime, *, day: date | None = None, course: str | None = None) -> Buckets:
@@ -73,7 +74,7 @@ def collect(db: Session, now: datetime, *, day: date | None = None, course: str 
                 b.today.append(item)
             continue
         if _dateless(item):
-            due = due + timedelta(days=1) - timedelta(seconds=1)  # a date-only task is due by day end
+            due = due + timedelta(days=1) - timedelta(seconds=1)  # date-only: due by the end of the day
         if due < now and due < end:
             if item.removed_at is None:
                 b.overdue.append(item)
