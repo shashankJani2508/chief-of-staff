@@ -178,6 +178,7 @@ export interface Me {
   google_connected: boolean;
   scopes: string[];
   dev_login_available: boolean;
+  google_configured?: boolean;
 }
 
 export interface TodayOut {

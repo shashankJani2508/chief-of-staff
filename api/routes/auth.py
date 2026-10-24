@@ -113,6 +113,7 @@ def me(request: Request, db: DB) -> dict[str, Any]:
         "google_connected": row is not None,
         "scopes": list(row.scopes or []) if row else [],
         "dev_login_available": bool(s.is_dev and s.dev_login),
+        "google_configured": bool(s.google_client_id and s.google_client_secret),
     }
 
 

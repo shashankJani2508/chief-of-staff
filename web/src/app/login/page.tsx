@@ -21,12 +21,19 @@ export default function LoginPage() {
     <main className="pt-safe mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 px-6">
       <h1 className="text-xl font-semibold tracking-tight">Chief of Staff</h1>
       <p className="text-sm text-muted">Private. Only Shashank can sign in.</p>
-      <a
-        href="/api/auth/login"
-        className="flex min-h-12 items-center justify-center rounded-[var(--radius-md)] bg-accent px-4 font-semibold text-accent-contrast"
-      >
-        Sign in with Google
-      </a>
+      {me?.google_configured === false ? (
+        <p className="rounded-[var(--radius-md)] border border-line px-4 py-3 text-sm text-muted">
+          Google sign-in is not set up yet (see docs/GOOGLE_SETUP.md).
+          {me.dev_login_available && " Use dev mode below to try the app."}
+        </p>
+      ) : (
+        <a
+          href="/api/auth/login"
+          className="flex min-h-12 items-center justify-center rounded-[var(--radius-md)] bg-accent px-4 font-semibold text-accent-contrast"
+        >
+          Sign in with Google
+        </a>
+      )}
       {me?.dev_login_available && (
         <button
           type="button"
