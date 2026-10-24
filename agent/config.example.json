@@ -1,0 +1,10 @@
+{
+  "folders": [],
+  "api_url": "http://localhost:8000",
+  "label": "My laptop",
+  "max_file_mb": 50,
+  "queue_max_items": 200,
+  "queue_max_mb": 50,
+  "rescan_minutes": 30,
+  "debounce_seconds": 5
+}

@@ -92,9 +92,18 @@ class GeminiEmbedder:
         for attempt in range(self.MAX_ATTEMPTS):
             for idx, client in enumerate(self._clients):
                 try:
-                    contents: Any = texts  # list[str] is valid; SDK union type is invariant
+                    # One Content per text: a bare list[str] was seen to come back as ONE
+                    # embedding (treated as parts of a single Content). UNVERIFIED cause.
+                    contents: Any = [
+                        self._types.Content(parts=[self._types.Part(text=t)]) for t in texts
+                    ]
                     res = client.models.embed_content(model=self.model, contents=contents, config=cfg)
-                    return [_normalise(list(e.values or [])) for e in (res.embeddings or [])]
+                    vecs = [_normalise(list(e.values or [])) for e in (res.embeddings or [])]
+                    if len(vecs) != len(texts):
+                        if len(texts) == 1:
+                            raise LLMError("Embedding count mismatch")
+                        return [v for t in texts for v in self._embed([t])]
+                    return vecs
                 except errors.APIError as exc:
                     last = exc
                     log.warning("embed error key=%d code=%s", idx, getattr(exc, "code", None))

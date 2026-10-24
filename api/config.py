@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -31,7 +31,9 @@ TIMEZONE = "Asia/Kolkata"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=str(REPO_ROOT / ".env"), env_file_encoding="utf-8", extra="ignore"
+        env_file=str(REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
     )
 
     # --- App ---
@@ -109,6 +111,17 @@ class Settings(BaseSettings):
 
     # --- Drafts ---
     email_signoff: str = "Best regards,\nShashank"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blank_means_default(cls, data: Any) -> Any:
+        """A blank line such as DEV_LOGIN= (copied from .env.example) means "use the default".
+
+        Done after sources merge, so a blank env var still overrides .env (tests rely on it).
+        """
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if v != ""}
+        return data
 
     @field_validator("allowed_email")
     @classmethod

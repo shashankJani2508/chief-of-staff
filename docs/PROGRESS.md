@@ -1,0 +1,39 @@
+# Progress
+
+## PROMPT 0–5: prototype build in progress (24 Oct 2026)
+
+**What is being built (in parallel, one owner per module; see `docs/ARCHITECTURE.md`)**
+- Foundation (committed): config, app-level encryption, models + migrations 0001–0005, LLM/embeddings layer,
+  scheduler, push, shared contracts, test harness.
+- core-api: Google sign-in (allowlist), items dismiss/restore, Settings status, push, "Delete all my data", dev fixtures.
+- router: one command box, intent table, slash commands, IST date parsing (`api/dates.py`), router eval.
+- find: parsers, index (BM25 + pgvector + RRF), per-file AI description, evidence-gated answers, laptop-helper ingest, FIND eval.
+- remind: Today sections, tasks, reminders at T−60, 08:00 IST brief (+ Monday "Week ahead"), Nexus/Calendar adapters (behind flags).
+- revise: course/term and interview packs.
+- actions: drafts (never sent), calendar proposals with Confirm/Undo, Tools tab.
+- helper: `agent/` laptop folder indexer. web: Next.js PWA (Today · Find · Revise · Tools, Settings icon).
+- docs: `REQUIREMENTS.md`, `GOOGLE_SETUP.md`, `SECURITY.md`, `SUBMISSION.md`, this file.
+
+**How to run**: see `README.md` (`scripts\setup.ps1` once, then `scripts\dev.cmd`; open http://localhost:3000).
+Development uses `DEV_LOGIN=true` and labelled fixtures (`FIXTURES=true`).
+
+**Decisions recorded**: Android phone (OPPO Reno 12 5G); Gemini API with `GEMINI_DATA_POLICY=fixtures_only` (free-tier
+event keys); embedded Postgres locally, Neon later; PWA only, no Telegram; Internal vs External OAuth still unknown (Q4).
+Full table: `docs/REQUIREMENTS.md`.
+
+**Test results**: to be filled by the lead after integration.
+
+**UNVERIFIED (to be completed by the lead after integration)**
+- Google Cloud console menu names not shown in the official guides (New Project, Organization field, APIs & Services → Library),
+  the client-secret display step, the "AI-powered agent" client option, the unverified-app warning wording (`docs/GOOGLE_SETUP.md`).
+- Gemini paid-tier log retention period; Neon point-in-time restore window (`docs/SECURITY.md`).
+- Nexus access method (Q1), Granola API (Q8), Keep availability (Q9): adapters disabled.
+- (builders' UNVERIFIED items to be added here)
+
+**Known issues**: External OAuth app in Testing loses Google access every 7 days (re-connect in Settings).
+Key-rotation re-encryption job not written. Push to the phone needs HTTPS (PROMPT 6 or a tunnel).
+
+**Open questions**: Q1, Q5–Q14 (see `docs/REQUIREMENTS.md`).
+
+**Next**: integrate and test the prototype end to end with fixtures; then Google Cloud setup (`docs/GOOGLE_SETUP.md`),
+answers to Q1/Q5–Q10/Q12, and PROMPT 6 (go live) once hosting (Q13) is approved.

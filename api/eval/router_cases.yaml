@@ -1,0 +1,32 @@
+# Router eval cases (python -m api.eval.router).
+#
+# Sets (how the gate is defined):
+#   trap:  messages built to sit between two easily confused intents (find vs due, task vs schedule,
+#          prep vs schedule, ask vs find, ...). Gate: at least 9 of the 10 must pass.
+#   clear: messages with one obvious intent. Gate: every one must pass.
+# A case passes when the intent matches AND the ambiguous flag matches; for an ambiguous case the
+# expected alternative must also be among the returned alternatives.
+# NOTE: these 14 cases are also the few-shot examples in the router prompt (PROMPT 1 asks for that),
+# so Shashank's own messages below are the real held-out test.
+
+cases:
+  - {message: "FSA", expected: find_file, ambiguous: true, alternatives: [whats_due], set: trap}
+  - {message: "FSA report due?", expected: whats_due, set: trap}
+  - {message: "FSA ratios sheet", expected: find_file, set: trap}
+  - {message: "what growth rate did I assume in the FSA model", expected: ask_docs, set: trap}
+  - {message: "remind me to submit FSA tomorrow 9am", expected: capture_task, set: trap}
+  - {message: "block 2 hours tomorrow for FSA", expected: schedule, set: trap}
+  - {message: "reply to the FSA email saying I'll send it tonight", expected: draft_reply, set: trap}
+  - {message: "interview Thursday, get me ready", expected: interview_prep, set: trap}
+  - {message: "what's today looking like", expected: brief, set: clear}
+  - {message: "go through everything from term 1 marketing", expected: revise, set: clear}
+  - {message: "my CV", expected: find_file, set: clear}
+  - {message: "open the cricket optimizer", expected: open_tool, set: clear}
+  - {message: "did the case 4 deadline change?", expected: whats_due, set: trap}
+  - {message: "what did the professor say about pricing in yesterday's meeting", expected: ask_docs, set: trap}
+
+# Shashank: please add at least 5 messages you would really type into the command box, with the
+# intent you expect, e.g.
+#   - {message: "...", expected: whats_due, set: clear}
+# They are deliberately left empty: they must be your words, not invented ones.
+shashank_messages: []

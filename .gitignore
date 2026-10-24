@@ -29,6 +29,7 @@ web/next-env.d.ts
 *.sqlite3
 agent/queue/
 agent/state/
+agent/config.json
 # OS / editor
 .DS_Store
 Thumbs.db

@@ -1,0 +1,26 @@
+# FIND eval (Case 4 Task 1 gate: 3 correct cited answers AND 3 clean refusals).
+# The cases below run over the FICTIONAL development fixtures (api/dev/fixtures_find.py) only.
+fixture_cases:
+  - question: "What is the word limit for the case write-up?"
+    expect: answer
+    document: "Case_Brief.pdf (fixture)"
+    location: "p. 2"
+  - question: "What is the formula for the cash conversion cycle?"
+    expect: answer
+    document: "Session 4 notes - Working capital (fixture)"
+    location: 'Section "Working capital cycle" › para 1'
+  - question: "By when must I upload my updated CV to the placement portal?"
+    expect: answer
+    document: "Updated CV attached (fixture)"
+    location: 'Email "Updated CV attached" · Placement Cell (fixture) · 18 Oct 2026'
+  - question: "Which discount rate did our group finally choose for the DCF?"
+    expect: refusal  # trap: the notes say 11% or 12% was discussed, never which was chosen
+  - question: "What was the FY26 current ratio of the hospital's main competitor?"
+    expect: refusal
+  - question: "What grade did I get on the Corporate Finance case?"
+    expect: refusal
+
+# Shashank's own Q10 questions over his REAL files go here (3 answerable with the file that answers
+# each, 3 unanswerable). Not invented: left empty until he provides them. Running them needs a
+# paid-tier Gemini key (GEMINI_DATA_POLICY=all).
+real_cases: []
