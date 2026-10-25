@@ -2,14 +2,15 @@
 /**
  * The one command box at the top of every tab. Enter sends POST /api/command with
  * {text, context:{tab, pack_key?}}; the router on the server decides what it means.
- * Ctrl/Cmd+K or "/" focuses it from anywhere. While focused and empty it offers a few example
- * chips (and, on Find, recent searches). Empty states elsewhere can run a command through
- * runCommand(), which fills and submits this box.
+ * "/" focuses it from anywhere (Ctrl/Cmd+K opens the full command palette, see CommandPalette).
+ * While focused and empty it offers a few example chips (and, on Find, recent searches). Empty
+ * states, the palette and quick actions run a command through runCommand(), which fills and
+ * submits this box, or fillCommand(), which only pre-fills it and focuses it.
  */
-import { useEffect, useRef, useState } from "react";
-import { ArrowUp, CornerDownLeft, History, Search, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUp, CornerDownLeft, History, Search, Sparkles, X } from "lucide-react";
 import { api, errorText, sendCommand } from "@/lib/api";
-import type { CommandResult } from "@/lib/types";
+import type { CommandResult, ItemOut } from "@/lib/types";
 import { useCommandContext } from "./CommandContext";
 import { ResultView } from "./ResultView";
 import { ErrorLine, SkeletonRows } from "./States";
@@ -31,6 +32,8 @@ export const SUGGESTIONS: Record<string, string[]> = {
 };
 
 const RUN_EVENT = "cos:run-command";
+const FILL_EVENT = "cos:fill-command";
+export const PALETTE_EVENT = "cos:open-palette";
 
 /** Result types shown under a small header bar (label + clear). Others keep the bare line. */
 const FRAMED_LABEL: Partial<Record<CommandResult["type"], (r: CommandResult) => string>> = {
@@ -46,13 +49,33 @@ export function runCommand(text: string) {
   window.dispatchEvent(new CustomEvent<string>(RUN_EVENT, { detail: text }));
 }
 
+/** Put `text` in the command box and focus it, without sending (quick actions like "Add task"). */
+export function fillCommand(text: string) {
+  window.dispatchEvent(new CustomEvent<string>(FILL_EVENT, { detail: text }));
+}
+
+/** Open the full-screen command palette. */
+export function openPalette() {
+  window.dispatchEvent(new Event(PALETTE_EVENT));
+}
+
 function isEditable(el: Element | null) {
   if (!el) return false;
   const tag = el.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (el as HTMLElement).isContentEditable;
 }
 
-export function CommandBox({ initialResult }: { initialResult?: CommandResult | null }) {
+interface BoxProps {
+  initialResult?: CommandResult | null;
+  /** Client-side filter applied to "items" results (Find's type tabs). */
+  itemFilter?: (item: ItemOut) => boolean;
+  /** Told whenever the shown result changes (Find uses it to count result types). */
+  onResultChange?: (r: CommandResult | null) => void;
+  /** Rendered just above a shown result (Find's type tabs). */
+  aboveResult?: ReactNode;
+}
+
+export function CommandBox({ initialResult, itemFilter, onResultChange, aboveResult }: BoxProps) {
   const ctx = useCommandContext();
   const [text, setText] = useState("");
   const [result, setResult] = useState<CommandResult | null>(initialResult ?? null);
@@ -96,23 +119,39 @@ export function CommandBox({ initialResult }: { initialResult?: CommandResult | 
     queueMicrotask(() => setMac(/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)));
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      if ((e.metaKey || e.ctrlKey) && k === "k") {
-        e.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      } else if (k === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditable(document.activeElement)) {
+      if (k === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditable(document.activeElement)) {
         e.preventDefault();
         inputRef.current?.focus();
       }
     };
     const onRun = (e: Event) => runRef.current((e as CustomEvent<string>).detail);
+    const onFill = (e: Event) => {
+      const v = (e as CustomEvent<string>).detail;
+      setText(v);
+      requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(v.length, v.length);
+      });
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener(RUN_EVENT, onRun);
+    window.addEventListener(FILL_EVENT, onFill);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(RUN_EVENT, onRun);
+      window.removeEventListener(FILL_EVENT, onFill);
     };
   }, []);
+
+  const reportRef = useRef(onResultChange);
+  useEffect(() => {
+    reportRef.current = onResultChange;
+  });
+  useEffect(() => {
+    reportRef.current?.(loading ? null : result);
+  }, [result, loading]);
 
   async function loadRecent() {
     if (ctx.tab !== "find") return;
@@ -142,7 +181,7 @@ export function CommandBox({ initialResult }: { initialResult?: CommandResult | 
   const hasText = text.trim().length > 0;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <form
         role="search"
         onSubmit={(e) => {
@@ -161,56 +200,69 @@ export function CommandBox({ initialResult }: { initialResult?: CommandResult | 
         }}
         className="relative"
       >
-        <label htmlFor="command-box" className="sr-only">
-          Command
-        </label>
-        <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
-        <input
-          ref={inputRef}
-          id="command-box"
-          data-testid="command-box"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={() => {
-            setFocused(true);
-            void loadRecent();
-          }}
-          onClick={() => setFocused(true)}
-          placeholder={PLACEHOLDER[ctx.tab] ?? PLACEHOLDER.today}
-          autoComplete="off"
-          enterKeyHint="send"
-          aria-describedby="command-hint"
-          className="block h-[52px] w-full rounded-[var(--radius-lg)] border border-line bg-raised pl-11 pr-14 text-[16px] min-[480px]:[@media(hover:hover)]:pr-32 text-text shadow-[var(--shadow-1)] transition-[border-color,box-shadow] duration-[var(--dur-fast)] placeholder:text-muted hover:border-line-strong focus:border-accent focus:shadow-[var(--shadow-focus)] focus:outline-none"
-        />
-        <span id="command-hint" className="sr-only">
-          Press Enter to send. Control K or slash focuses this box from anywhere.
-        </span>
-        {!hasText && (
-          <span aria-hidden className="pointer-events-none absolute right-14 top-1/2 hidden -translate-y-1/2 items-center gap-1 min-[480px]:[@media(hover:hover)]:flex">
-            <span className="kbd">{mac ? "⌘" : "Ctrl"}</span>
-            <span className="kbd">K</span>
+        <div className="orb" data-loading={loading || undefined}>
+          <label htmlFor="command-box" className="sr-only">
+            Command
+          </label>
+          <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-[10px] bg-grad text-white shadow-[0_6px_16px_-6px_var(--glow)]">
+            {loading ? <Sparkles className="size-[16px] animate-pulse" /> : <Search className="size-[16px]" strokeWidth={2.4} />}
           </span>
-        )}
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={!hasText || loading}
-          className="group absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full"
-        >
-          <span
-            className={`flex size-8 items-center justify-center rounded-full transition-[background-color,color,transform] duration-[var(--dur-base)] ${hasText ? "bg-accent text-accent-contrast group-active:scale-95" : "bg-sunken text-faint"}`}
+          <input
+            ref={inputRef}
+            id="command-box"
+            data-testid="command-box"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onFocus={() => {
+              setFocused(true);
+              void loadRecent();
+            }}
+            onClick={() => setFocused(true)}
+            placeholder={PLACEHOLDER[ctx.tab] ?? PLACEHOLDER.today}
+            autoComplete="off"
+            enterKeyHint="send"
+            aria-describedby="command-hint"
+            className="relative block h-[56px] w-full rounded-[var(--radius-lg)] bg-transparent pl-14 pr-14 text-[16px] text-text placeholder:text-muted focus:outline-none min-[480px]:[@media(hover:hover)]:pr-36"
+          />
+          <span id="command-hint" className="sr-only">
+            Press Enter to send. Slash focuses this box; Control K opens the command palette.
+          </span>
+          {!hasText && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Open command palette"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={openPalette}
+              className="absolute right-14 top-1/2 hidden h-11 -translate-y-1/2 items-center gap-1 rounded-full px-1.5 min-[480px]:[@media(hover:hover)]:flex"
+            >
+              <span className="kbd">{mac ? "⌘" : "Ctrl"}</span>
+              <span className="kbd">K</span>
+            </button>
+          )}
+          <button
+            type="submit"
+            aria-label="Send"
+            disabled={!hasText || loading}
+            className="group absolute right-1.5 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-offset-[-2px]"
           >
-            <ArrowUp aria-hidden className="size-[17px]" strokeWidth={2.4} />
-          </span>
-        </button>
+            <span
+              className={`flex size-9 items-center justify-center rounded-full transition-[background-color,color,transform,box-shadow] duration-[var(--dur-base)] ${hasText ? "bg-grad-strong text-white shadow-[0_8px_20px_-6px_var(--glow)] group-hover:scale-105 group-active:scale-90" : "bg-sunken text-faint"}`}
+            >
+              <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.5} />
+            </span>
+          </button>
+        </div>
 
         {showPanel && (
           <div
             data-testid="command-suggestions"
-            className="animate-rise absolute inset-x-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-[var(--radius-lg)] border border-line bg-raised shadow-[var(--shadow-2)]"
+            className="glass-pop animate-rise absolute inset-x-0 top-[calc(100%+8px)] z-30 overflow-hidden rounded-[var(--radius-lg)]"
           >
-            <p className="px-4 pt-3 text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted">Try</p>
-            <ul aria-label="Suggestions" className="flex flex-wrap gap-2 px-3 pb-3 pt-2">
+            <p className="flex items-center gap-1.5 px-4 pt-3.5 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted">
+              <Sparkles aria-hidden className="size-3.5 text-accent" /> Try
+            </p>
+            <ul aria-label="Suggestions" className="flex flex-wrap gap-2 px-3 pb-3.5 pt-2.5">
               {suggestions.map((s) => (
                 <li key={s}>
                   <button type="button" className="chip" onMouseDown={(e) => e.preventDefault()} onClick={() => runRef.current(s)}>
@@ -221,7 +273,7 @@ export function CommandBox({ initialResult }: { initialResult?: CommandResult | 
             </ul>
             {showRecent && (
               <>
-                <p className="border-t border-line px-4 pt-3 text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted">Recent</p>
+                <p className="border-t border-line px-4 pt-3 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted">Recent</p>
                 <ul aria-label="Recent searches" className="pb-1.5 pt-1">
                   {recent.map((r) => (
                     <li key={r}>
@@ -244,29 +296,30 @@ export function CommandBox({ initialResult }: { initialResult?: CommandResult | 
         )}
       </form>
 
+      {result && !loading && aboveResult}
       <div aria-live="polite" data-testid="command-result">
         {loading && (
-          <div className="panel px-1 py-1">
+          <div className="panel overflow-clip px-1 py-1">
             <SkeletonRows count={3} />
           </div>
         )}
         {error && (
-          <div className="panel">
+          <div className="panel overflow-clip">
             <ErrorLine text={error} onRetry={() => void run(lastText.current)} />
           </div>
         )}
         {result && !loading && (
-          <div className="panel animate-rise relative overflow-hidden">
+          <div className={`${result.type === "answer" ? "card-glow" : "panel"} animate-rise relative overflow-clip`}>
             {FRAMED_LABEL[result.type] ? (
               <div className="flex min-h-12 items-center justify-between border-b border-line pl-4">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.09em] text-muted">{FRAMED_LABEL[result.type]!(result)}</p>
+                <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">{FRAMED_LABEL[result.type]!(result)}</p>
                 {clearBtn}
               </div>
             ) : (
               <div className="absolute right-0 top-0 z-10">{clearBtn}</div>
             )}
             <div className={FRAMED_LABEL[result.type] ? "" : "pr-11"}>
-              <ResultView result={result} onResult={setResult} onClear={() => setResult(null)} />
+              <ResultView result={result} onResult={setResult} onClear={() => setResult(null)} itemFilter={itemFilter} />
             </div>
           </div>
         )}

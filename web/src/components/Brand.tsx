@@ -1,12 +1,22 @@
-/** Brand: a brick monogram tile (serif "C") and the serif wordmark. Small on purpose. */
+/** Brand: a glowing gradient monogram tile and the display wordmark. */
 export function Monogram({ size = 28 }: { size?: number }) {
   return (
     <span
       aria-hidden
-      className="inline-flex shrink-0 items-center justify-center rounded-[8px] bg-accent text-accent-contrast"
-      style={{ width: size, height: size }}
+      className="bg-grad relative inline-flex shrink-0 items-center justify-center overflow-hidden text-white"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.32,
+        boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.45), 0 8px 22px -8px var(--glow), 0 4px 14px -6px var(--glow-2)",
+      }}
     >
-      <span className="font-display font-medium italic leading-none" style={{ fontSize: size * 0.7, transform: "translate(-0.5px, 0.5px)" }}>
+      <span
+        aria-hidden
+        className="absolute inset-0"
+        style={{ background: "radial-gradient(120% 100% at 20% 0%, rgb(255 255 255 / 0.4), transparent 50%)" }}
+      />
+      <span className="font-display relative leading-none" style={{ fontSize: size * 0.62, fontWeight: 800, transform: "translateY(-0.5px)" }}>
         C
       </span>
     </span>
@@ -15,8 +25,8 @@ export function Monogram({ size = 28 }: { size?: number }) {
 
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span className={`font-display text-[17px] leading-none tracking-[-0.01em] ${className}`}>
-      Chief <span className="italic text-muted">of</span> Staff
+    <span className={`font-display text-[17px] leading-none tracking-[-0.03em] ${className}`}>
+      Chief <span className="font-quote text-muted">of</span> Staff
     </span>
   );
 }

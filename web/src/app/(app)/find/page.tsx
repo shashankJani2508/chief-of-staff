@@ -2,15 +2,30 @@
 /**
  * Find: the command box (answers and searches) plus a filter panel for a plain file search
  * (GET /api/find?q=&source=&doc_type=&course=&term=). ?q= runs that search on load.
+ * When results are on screen, a segmented control filters them by type on the client
+ * (All / Files / Emails / Notes / Meetings); it never re-queries or hides anything permanently.
  */
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { SlidersHorizontal } from "lucide-react";
+import { FileText, Mail, NotebookPen, SlidersHorizontal, Users } from "lucide-react";
 import { api, errorText } from "@/lib/api";
-import type { ItemsResult } from "@/lib/types";
+import type { CommandResult, ItemKind, ItemOut, ItemsResult } from "@/lib/types";
 import { CommandBox, SUGGESTIONS, runCommand } from "@/components/CommandBox";
 import { ItemList } from "@/components/ItemList";
-import { EmptyState, ErrorLine, SectionHeading, SkeletonRows } from "@/components/States";
+import { EmptyState, ErrorLine, SectionHeading, Segmented, SkeletonRows } from "@/components/States";
+
+type KindTab = "all" | "files" | "emails" | "notes" | "meetings";
+const KIND_TABS: { value: KindTab; label: string; kinds: ItemKind[] | null }[] = [
+  { value: "all", label: "All", kinds: null },
+  { value: "files", label: "Files", kinds: ["file"] },
+  { value: "emails", label: "Emails", kinds: ["email", "draft"] },
+  { value: "notes", label: "Notes", kinds: ["note", "keypoint", "brief"] },
+  { value: "meetings", label: "Meetings", kinds: ["meeting", "event"] },
+];
+const inTab = (t: KindTab) => {
+  const kinds = KIND_TABS.find((k) => k.value === t)?.kinds;
+  return kinds ? (i: ItemOut) => kinds.includes(i.kind) : undefined;
+};
 
 const SOURCES = ["", "drive", "laptop", "gmail", "granola", "keep", "nexus"];
 const TYPES = ["", "pdf", "slides", "sheet", "doc", "email", "note", "meeting"];
@@ -28,6 +43,30 @@ function FindInner() {
   const [res, setRes] = useState<ItemsResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [kindTab, setKindTab] = useState<KindTab>("all");
+  const [cmdResult, setCmdResult] = useState<CommandResult | null>(null);
+
+  const shownItems = useMemo(
+    () => [...(cmdResult?.type === "items" ? cmdResult.items : []), ...(res && !loading ? res.items : [])],
+    [cmdResult, res, loading],
+  );
+  const filter = useMemo(() => inTab(kindTab), [kindTab]);
+  const cmdItems = cmdResult?.type === "items" && cmdResult.items.length > 0;
+  const typeTabs =
+    shownItems.length > 0 ? (
+      <div className="animate-rise -mx-1 overflow-x-auto px-1 pb-1 pt-0.5 [scrollbar-width:none]">
+        <Segmented
+          label="Result type"
+          value={kindTab}
+          onChange={setKindTab}
+          options={KIND_TABS.map((k) => ({
+            value: k.value,
+            label: k.label,
+            count: k.kinds ? shownItems.filter((i) => k.kinds!.includes(i.kind)).length : shownItems.length,
+          }))}
+        />
+      </div>
+    ) : null;
 
   const search = useCallback(async (f: typeof filters) => {
     const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
@@ -56,9 +95,9 @@ function FindInner() {
 
   return (
     <>
-      <div className="sticky top-0 z-20 -mx-4 flex items-start gap-2 bg-surface px-4 pb-2 pt-2 md:static md:mx-0 md:px-0 md:pt-0">
+      <div className="sticky-glass sticky top-0 z-20 -mx-4 flex items-start gap-2 px-4 pb-2.5 pt-2 md:static md:mx-0 md:px-0 md:pt-0">
         <div className="min-w-0 flex-1">
-          <CommandBox />
+          <CommandBox itemFilter={filter} onResultChange={setCmdResult} aboveResult={cmdItems ? typeTabs : null} />
         </div>
         <button
           type="button"
@@ -66,11 +105,11 @@ function FindInner() {
           aria-expanded={open}
           aria-controls="find-filters"
           onClick={() => setOpen((o) => !o)}
-          className={`relative flex size-[52px] shrink-0 items-center justify-center rounded-[var(--radius-lg)] border shadow-[var(--shadow-1)] transition-colors ${open || active ? "border-accent bg-accent-soft text-accent" : "border-line bg-raised text-muted hover:border-line-strong hover:text-text"}`}
+          className={`press relative flex size-[58px] shrink-0 items-center justify-center rounded-[var(--radius-lg)] border backdrop-blur-xl shadow-[inset_0_1px_0_var(--glass-highlight),var(--shadow-1)] ${open || active ? "rail-active border-transparent text-accent" : "border-line-strong bg-raised text-muted hover:text-text"}`}
         >
           <SlidersHorizontal aria-hidden className="size-[18px]" />
           {active > 0 && (
-            <span aria-hidden className="tabular absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-accent-contrast">
+            <span aria-hidden className="tabular bg-grad absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full text-[11px] font-bold text-white shadow-[0_0_10px_var(--glow)]">
               {active}
             </span>
           )}
@@ -112,6 +151,7 @@ function FindInner() {
         </form>
       )}
       <h1 className="sr-only">Find</h1>
+      {!cmdItems && typeTabs}
       {loading && (
         <div className="list-plain mt-6">
           <SkeletonRows />
@@ -129,15 +169,38 @@ function FindInner() {
             {res.items.length === 0 ? (
               <EmptyState text={res.empty_text ?? "Nothing matched."} />
             ) : (
-              <ItemList items={res.items} emptyText={res.empty_text ?? "Nothing matched."} label="Files" />
+              <ItemList items={res.items} filter={filter} emptyText={res.empty_text ?? "Nothing matched."} label="Files" />
             )}
           </div>
         </section>
       )}
       {!res && !loading && !error && (
-        <div className="find-hint px-1 pt-8 md:pt-12">
-          <p className="font-display text-[26px] leading-tight md:text-[30px]">Type what you are looking for.</p>
-          <ul className="mt-4 flex flex-wrap gap-2" aria-label="Examples">
+        <div className="find-hint stagger px-1 pt-8 md:pt-12">
+          <p className="text-[12.5px] font-semibold uppercase tracking-[0.14em] text-muted" style={{ "--i": 0 } as React.CSSProperties}>
+            Find
+          </p>
+          <p className="font-display mt-1.5 text-[40px] font-bold leading-[1.02] tracking-[-0.04em] md:text-[56px]" style={{ "--i": 1 } as React.CSSProperties}>
+            <span className="text-grad">What are you looking for?</span>
+          </p>
+          <p className="mt-3 max-w-md text-[15px] text-muted" style={{ "--i": 2 } as React.CSSProperties}>
+            Files, emails, notes and meetings, each answer with its source.
+          </p>
+          <ul className="mt-5 grid max-w-md grid-cols-4 gap-2" aria-hidden style={{ "--i": 3 } as React.CSSProperties}>
+            {[
+              { icon: FileText, label: "Files", src: "drive" },
+              { icon: Mail, label: "Emails", src: "gmail" },
+              { icon: NotebookPen, label: "Notes", src: "keep" },
+              { icon: Users, label: "Meetings", src: "granola" },
+            ].map(({ icon: Icon, label, src }) => (
+              <li key={label} className="flex flex-col items-center gap-1.5 text-[12px] font-medium text-muted">
+                <span className="src-tile size-11 rounded-[14px]" data-src={src}>
+                  <Icon className="size-[18px]" />
+                </span>
+                {label}
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-6 flex flex-wrap gap-2" aria-label="Examples" style={{ "--i": 4 } as React.CSSProperties}>
             {SUGGESTIONS.find.map((s) => (
               <li key={s}>
                 <button type="button" className="chip" onClick={() => runCommand(s)}>

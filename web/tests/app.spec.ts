@@ -82,9 +82,9 @@ test("refusal renders exactly the refusal line; chips send their command", async
 
 test("no horizontal overflow at 320, 360, 390 and 1280", async ({ page }) => {
   await mockApi(page);
-  for (const width of [320, 360, 390, 1280]) {
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/today", "/find", "/settings"]) {
+    for (const path of ["/today", "/find", "/revise", "/tools", "/settings"]) {
       await page.goto(path);
       await page.waitForTimeout(150);
       const ok = await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth);
@@ -116,23 +116,71 @@ test("keyboard only: Tab reaches command box, tabs and rows; Enter toggles a row
   await expect(page.locator('[data-item-id="e1"] button[aria-expanded]').first()).toHaveAttribute("aria-expanded", "true");
 });
 
-test("Ctrl+K and / focus the command box; focused empty box offers suggestions that run", async ({ page }) => {
+test("Ctrl+K opens the command palette; / focuses the box; focused empty box offers suggestions that run", async ({ page }) => {
   const calls = await mockApi(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/today");
   await expect(page.getByText("Marketing lecture")).toBeVisible();
   await page.locator("body").click({ position: { x: 900, y: 780 } });
   await page.keyboard.press("Control+k");
-  await expect(page.getByTestId("command-box")).toBeFocused();
-  await expect(page.getByTestId("command-suggestions")).toBeVisible();
+  await expect(page.getByTestId("command-palette")).toBeVisible();
+  await expect(page.getByTestId("palette-input")).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("command-suggestions")).toHaveCount(0);
+  await expect(page.getByTestId("command-palette")).toHaveCount(0);
   await page.locator("body").click({ position: { x: 900, y: 780 } });
   await page.keyboard.press("/");
   await expect(page.getByTestId("command-box")).toBeFocused();
+  await expect(page.getByTestId("command-suggestions")).toBeVisible();
   await page.getByTestId("command-suggestions").getByRole("button").first().click();
   await expect.poll(() => calls.filter((c) => c.url === "/api/command").length).toBe(1);
   await expect(page.getByTestId("result-message")).toHaveText("ok");
+});
+
+test("palette: typed text runs through the command box; arrows + Enter run a quick action", async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/today");
+  await expect(page.getByText("Marketing lecture")).toBeVisible();
+  await page.getByTestId("palette-fab").click();
+  await page.getByTestId("palette-input").fill("hello there");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("command-palette")).toHaveCount(0);
+  await expect.poll(() => calls.filter((c) => c.url === "/api/command").map((c) => (c.body as { text: string }).text)).toContain("hello there");
+
+  await page.keyboard.press("Control+k");
+  await page.getByTestId("palette-input").fill("block");
+  await expect(page.getByRole("option", { name: /Block time/ })).toBeVisible();
+  await page.keyboard.press("ArrowDown"); // first option is "Ask: block"; the quick action is next
+  await expect(page.getByRole("option", { name: /Block time/ })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("command-box")).toHaveValue("block ");
+  await expect(page.getByTestId("command-box")).toBeFocused();
+});
+
+test("Find type tabs filter results on the client", async ({ page }) => {
+  await mockApi(page, {
+    "/api/command": {
+      intent: "find",
+      result: {
+        type: "items",
+        items: [
+          { id: "f1", kind: "file", title: "CV 2026.pdf" },
+          { id: "m1", kind: "email", title: "Re: CV review" },
+          { id: "n1", kind: "meeting", title: "Placement sync" },
+        ],
+      },
+    },
+  });
+  await page.goto("/find");
+  await page.getByTestId("command-box").fill("my CV");
+  await page.keyboard.press("Enter");
+  const result = page.getByTestId("command-result");
+  await expect(result.getByTestId("item-row")).toHaveCount(3);
+  await page.getByRole("button", { name: /^Emails/ }).click();
+  await expect(result.getByTestId("item-row")).toHaveCount(1);
+  await expect(result.getByText("Re: CV review")).toBeVisible();
+  await page.getByRole("button", { name: /^All/ }).click();
+  await expect(result.getByTestId("item-row")).toHaveCount(3);
 });
 
 test("hidden trash is not clickable until the row is hovered or focused", async ({ page }) => {
@@ -143,4 +191,15 @@ test("hidden trash is not clickable until the row is hovered or focused", async 
   await expect(trash).toHaveCSS("pointer-events", "none");
   await page.locator('[data-item-id="e1"]').hover();
   await expect(trash).toHaveCSS("pointer-events", "auto");
+});
+
+test("prefers-reduced-motion stops the aurora, entrance and orb animations", async ({ page }) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/today");
+  await expect(page.getByText("Marketing lecture")).toBeVisible();
+  const durations = await page.evaluate(() =>
+    [".aurora > span", ".page-enter", ".text-grad"].map((sel) => getComputedStyle(document.querySelector(sel)!).animationDuration),
+  );
+  for (const d of durations) expect(parseFloat(d)).toBeLessThan(0.001);
 });

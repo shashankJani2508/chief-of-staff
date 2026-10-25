@@ -3,13 +3,14 @@
  * Settings: connected sources, Google connection, laptop helper devices, notifications, AI policy,
  * past briefs, deleted items and "Delete all my data" (requires typing DELETE).
  */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Bot, KeyRound, Laptop, RotateCcw, ShieldAlert, UserRound } from "lucide-react";
+import { Bell, Bot, CalendarDays, GraduationCap, HardDrive, KeyRound, Laptop, Mail, NotebookPen, Plug, RotateCcw, ShieldAlert, UserRound, Users, type LucideIcon } from "lucide-react";
 import { api, errorText } from "@/lib/api";
 import type { DeviceOut, ItemOut, Me, SettingsStatus } from "@/lib/types";
-import { statusOf, type SourceKey } from "@/lib/ui";
+import { sourceOf, statusOf, type SourceKey, type Status } from "@/lib/ui";
 import { CommandBox } from "@/components/CommandBox";
+import { ItemDescription } from "@/components/ItemDescription";
 import { ItemList } from "@/components/ItemList";
 import { EmptyLine, ErrorLine, PageHeader, Panel, SectionHeading, SkeletonRows } from "@/components/States";
 import { registerSw } from "@/components/SwRegister";
@@ -43,13 +44,13 @@ function b64ToUint8(b64: string): Uint8Array<ArrayBuffer> {
 /** One settings line: tile + title (+ one meta) + an optional trailing control. */
 function SettingRow({ icon, src = "none", title, meta, status, children }: { icon: ReactNode; src?: SourceKey; title: string; meta?: string | null; status?: string; children?: ReactNode }) {
   return (
-    <div className="flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
+    <div className="flex min-h-[64px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
       <span aria-hidden className="src-tile" data-src={src}>
         {icon}
         {status && <span className="status-dot" data-status={status} />}
       </span>
       <span className="min-w-[11rem] flex-1">
-        <span className="block truncate text-[15px]">{title}</span>
+        <span className="block truncate text-[15px] font-medium">{title}</span>
         {meta && <span className="block truncate text-[13px] text-muted">{meta}</span>}
       </span>
       {children && <span className="ml-auto flex shrink-0 flex-wrap gap-2">{children}</span>}
@@ -65,6 +66,111 @@ function Group({ title, count, children, aside }: { title: string; count?: numbe
       </SectionHeading>
       <Panel>{children}</Panel>
     </section>
+  );
+}
+
+const SOURCE_ICON: Partial<Record<SourceKey, LucideIcon>> = {
+  drive: HardDrive,
+  gmail: Mail,
+  calendar: CalendarDays,
+  nexus: GraduationCap,
+  granola: Users,
+  keep: NotebookPen,
+  laptop: Laptop,
+};
+
+const STATUS_LABEL: Record<Status, string> = {
+  ok: "Healthy",
+  error: "Needs attention",
+  retrying: "Retrying",
+  syncing: "Syncing",
+  off: "Off",
+  unknown: "Unknown",
+};
+const STATUS_TEXT: Record<Status, string> = {
+  ok: "text-success",
+  error: "text-danger",
+  retrying: "text-warning",
+  syncing: "text-info",
+  off: "text-muted",
+  unknown: "text-muted",
+};
+const STATUS_GLOW: Record<Status, string> = {
+  ok: "shadow-[0_18px_40px_-22px_var(--success)]",
+  error: "shadow-[0_18px_40px_-18px_var(--danger)] border-[color-mix(in_oklab,var(--danger)_40%,transparent)]",
+  retrying: "shadow-[0_18px_40px_-18px_var(--warning)] border-[color-mix(in_oklab,var(--warning)_40%,transparent)]",
+  syncing: "shadow-[0_18px_40px_-20px_var(--info)]",
+  off: "",
+  unknown: "",
+};
+
+/** Visual source-health board: a ring summary and one glass card per source; tap a card for details. */
+function SourceHealth({ sources }: { sources: ItemOut[] }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const detailId = useId();
+  if (sources.length === 0) return <EmptyLine text="No sources yet." />;
+  const statuses = sources.map((s) => statusOf(s.meta));
+  const ok = statuses.filter((x) => x === "ok").length;
+  const on = statuses.filter((x) => x !== "off").length;
+  const broken = statuses.filter((x) => x === "error" || x === "retrying").length;
+  const open = sources.find((s) => s.id === openId) ?? null;
+  return (
+    <div>
+      <div className="flex items-center gap-4 px-4 py-4">
+        <div className="relative shrink-0">
+          <div className="ring" style={{ "--p": Math.round((ok / sources.length) * 100) } as React.CSSProperties} />
+          <span className="font-display tabular absolute inset-0 flex items-center justify-center text-[17px] font-bold">
+            {ok}/{sources.length}
+          </span>
+        </div>
+        <div className="min-w-0">
+          <p className="font-display text-[19px] font-semibold leading-tight tracking-[-0.015em]">
+            {broken ? `${broken} need${broken === 1 ? "s" : ""} attention` : ok === sources.length ? "All sources healthy" : `${ok} healthy`}
+          </p>
+          <p className="mt-0.5 text-[13px] text-muted">
+            {on} of {sources.length} on · from each source&apos;s last sync
+          </p>
+        </div>
+      </div>
+      <ul aria-label="Sources" className="stagger grid grid-cols-2 gap-2.5 px-3 pb-3 min-[640px]:grid-cols-3">
+        {sources.map((s, i) => {
+          const st = statuses[i];
+          const src = sourceOf(s);
+          const Icon = SOURCE_ICON[src] ?? Plug;
+          const isOpen = s.id === openId;
+          return (
+            <li key={s.id} className="min-w-0" data-item-id={s.id} style={{ "--i": i } as React.CSSProperties}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={detailId}
+                onClick={() => setOpenId(isOpen ? null : s.id)}
+                className={`press flex h-full min-h-[118px] w-full flex-col justify-between gap-3 rounded-[18px] border border-line bg-raised p-3.5 text-left backdrop-blur-xl ${STATUS_GLOW[st]} ${isOpen ? "rail-active" : "hover:border-line-strong"}`}
+              >
+                <span className="flex w-full items-start justify-between gap-2">
+                  <span aria-hidden className="src-tile size-10 rounded-[13px]" data-src={src}>
+                    <Icon className="size-[17px]" />
+                    <span className="status-dot" data-status={st} />
+                  </span>
+                  <span className={`text-right text-[11.5px] font-semibold leading-tight ${STATUS_TEXT[st]}`}>{STATUS_LABEL[st]}</span>
+                </span>
+                <span className="block min-w-0">
+                  <span className="font-display block truncate text-[15.5px] font-semibold tracking-[-0.01em]">{s.title}</span>
+                  {s.meta && <span className="meta block truncate text-muted">{s.meta}</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div id={detailId} role={open ? "region" : undefined} aria-label={open ? `${open.title} details` : undefined}>
+        {open && (
+          <div className="animate-rise border-t border-line pt-3">
+            <ItemDescription item={open} />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -107,6 +213,7 @@ export default function SettingsPage() {
         device_label: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "Phone" : "Laptop",
       });
       setPushLine("Notifications are on for this device.");
+      toast({ text: "Notifications on", tone: "success" });
     } catch (e) {
       setPushLine(e instanceof Error && !(e as { status?: number }).status ? "Could not turn on notifications." : errorText(e));
     }
@@ -127,10 +234,10 @@ export default function SettingsPage() {
 
   return (
     <>
-      <div className="pb-2 pt-2 md:pt-0">
+      <div className="pb-2.5 pt-2 md:pt-0">
         <CommandBox />
       </div>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" eyebrow="Control room" />
 
       <Group
         title="Connected sources"
@@ -145,7 +252,7 @@ export default function SettingsPage() {
       >
         {status.error && <ErrorLine text={status.error} onRetry={status.load} />}
         {!status.data && !status.error && <SkeletonRows count={4} />}
-        {status.data && <ItemList items={sources} emptyText="No sources yet." label="Sources" />}
+        {status.data && <SourceHealth sources={sources} />}
       </Group>
 
       <Group title="Account">
@@ -214,6 +321,7 @@ export default function SettingsPage() {
                 try {
                   const r = await api.post<{ token: string }>("/api/devices", { label: "Laptop" });
                   setNewToken(r.token);
+                  toast({ text: "Device token created", tone: "success" });
                   await devices.load();
                 } catch (e) {
                   toast({ text: errorText(e) });
@@ -227,7 +335,7 @@ export default function SettingsPage() {
             <div className="space-y-1.5 px-3.5 pb-3.5 text-sm">
               <p className="text-muted">Shown once. Paste it into the laptop helper.</p>
               <div className="flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded-[var(--radius-sm)] bg-sunken px-3 py-2.5 font-mono text-[13px]">{newToken}</code>
+                <code className="min-w-0 flex-1 truncate rounded-[var(--radius-sm)] border border-line bg-sunken px-3 py-2.5 font-mono text-[13px]">{newToken}</code>
                 <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(newToken)}>
                   Copy
                 </button>
@@ -283,7 +391,7 @@ export default function SettingsPage() {
           </dl>
         </div>
         {ai?.policy && /block|free/i.test(ai.policy) && (
-          <p className="flex items-start gap-2 border-t border-line bg-warning-soft px-3.5 py-3 text-[13.5px] text-warning">
+          <p className="flex items-start gap-2 border-t border-line bg-warning-soft px-4 py-3 text-[13.5px] font-medium text-warning">
             <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
             Personal data is not sent to the AI because the key is free tier.
           </p>
@@ -333,7 +441,7 @@ export default function SettingsPage() {
 
       <section aria-label="Your data">
         <SectionHeading>Your data</SectionHeading>
-        <div className="panel overflow-hidden border-[color-mix(in_oklab,var(--danger)_25%,var(--border))]">
+        <div className="panel overflow-clip border-[color-mix(in_oklab,var(--danger)_30%,var(--border))] shadow-[inset_0_1px_0_var(--glass-highlight),0_18px_40px_-26px_var(--danger)]">
           {!showDelete ? (
             <SettingRow icon={<ShieldAlert className="size-4" />} title="Delete all my data" meta="Your sources are never touched.">
               <button type="button" className="btn btn-danger" onClick={() => setShowDelete(true)}>
@@ -342,7 +450,7 @@ export default function SettingsPage() {
             </SettingRow>
           ) : (
             <div role="dialog" aria-label="Delete all my data" className="space-y-3 p-4 text-sm">
-              <p className="font-display text-[22px] leading-tight text-danger">Delete everything?</p>
+              <p className="font-display text-[24px] font-bold leading-tight text-danger">Delete everything?</p>
               <p className="text-muted">This wipes everything stored by this app, revokes Google access and signs you out. Your Gmail, Drive and Nexus are not touched.</p>
               <label className="block text-[12.5px] font-medium text-muted">
                 Type DELETE to confirm

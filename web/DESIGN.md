@@ -8,10 +8,11 @@ The full spec (direction, tokens with values, typography, layout, components, st
 Rules:
 - Components never use raw colours; use the semantic tokens.
 - One-line rows: icon tile + truncating title + one tabular meta. Nothing else on the surface.
-- Colour only for interaction (brick accent), status (warning = overdue, danger, success, info) and
-  source identity (`--src-*`, tiles and dots only), and always paired with text.
-- No gradients except the skeleton shimmer, no glass, no decorative badges or illustrations.
+- v2 bold direction (docs/UI_UX_SPEC.md §11): glass panels on a CSS aurora, violet→magenta→amber
+  gradient (`--grad`, `--grad-strong`, `--grad-text`), gradient source tiles (`--src-*` / `--src-*-2`).
+  Status colours (warning = overdue, danger, success, info) are always paired with text.
+- Gradient text only at display sizes (>= 40px); body text never sits directly on a gradient.
 - Component classes (`.panel`, `.list-plain`, `.src-tile`, `.chip`, `.btn`, `.field`, `.kbd`,
   `.meta`, `.rows`) are in `@layer components`, so Tailwind utilities can override them.
-- Fonts (Geist, Geist Mono, STIX Two Text) are self-hosted by `next/font`; nothing is fetched from a
+- Fonts (Geist, Geist Mono, Bricolage Grotesque display, Instrument Serif for quotes) are self-hosted by `next/font`; nothing is fetched from a
   font CDN at runtime.

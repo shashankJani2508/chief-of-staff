@@ -69,14 +69,14 @@ export function ItemTile({ item, tile = "icon" }: { item: ItemOut; tile?: "icon"
   const Icon = KIND_ICON[item.kind] ?? FileText;
   if (tile === "letter") {
     return (
-      <span aria-hidden className="src-tile font-display text-[19px] leading-none" data-src={tileTone(item.title)}>
+      <span aria-hidden className="src-tile font-display text-[17px] leading-none" data-src={tileTone(item.title)}>
         {letterOf(item.title)}
       </span>
     );
   }
   return (
     <span aria-hidden className="src-tile" data-src={sourceOf(item)} data-tone={item.overdue ? "warning" : undefined}>
-      <Icon className="size-[16px]" strokeWidth={2} />
+      <Icon className="size-[16px]" strokeWidth={2.2} />
       {item.kind === "source" && <span className="status-dot" data-status={statusOf(item.meta)} />}
     </span>
   );
@@ -128,7 +128,7 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href, tile = "ico
     <>
       <ItemTile item={item} tile={tile} />
       <span className={`min-w-0 flex-1 ${wrap ? "py-3 leading-snug" : "truncate"} ${open ? "font-medium" : ""}`}>{item.title}</span>
-      {item.changed && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label="Changed" role="img" />}
+      {item.changed && <span className="size-2 shrink-0 rounded-full bg-grad shadow-[0_0_10px_var(--glow-2)]" aria-label="Changed" role="img" />}
       {item.meta && (
         <span
           className={`meta shrink-0 transition-opacity duration-[var(--dur-fast)] ${metaTone} ${canDelete ? "[@media(hover:hover)]:group-hover:opacity-0 group-has-[:focus-visible]:opacity-0" : ""}`}
@@ -140,18 +140,18 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href, tile = "ico
   );
 
   const hit =
-    "row-hit flex min-h-[var(--row-min)] min-w-0 flex-1 items-center gap-3 rounded-[10px] pl-2.5 pr-2.5 text-left text-[15px] focus-visible:outline-offset-[-2px]";
+    "row-hit flex min-h-[var(--row-min)] min-w-0 flex-1 items-center gap-3 rounded-[14px] pl-2.5 pr-3 text-left text-[15px] focus-visible:outline-offset-[-2px]";
 
   return (
     <li className="group relative list-none overflow-hidden" data-testid="item-row" data-item-id={item.id} data-open={open || undefined}>
       {canDelete && dx < 0 && (
-        <div aria-hidden className="absolute inset-0 flex items-center justify-end gap-2 bg-danger-soft pr-5 text-[13px] font-medium text-danger">
+        <div aria-hidden className="absolute inset-0 flex items-center justify-end gap-2 bg-[linear-gradient(90deg,transparent,rgb(225_29_72/0.85))] pr-5 text-[13px] font-semibold text-white">
           <Trash2 className="size-[18px]" /> Delete
         </div>
       )}
-      {item.overdue && <span aria-hidden className="absolute bottom-2.5 left-0 top-2.5 z-[1] w-[3px] rounded-r-full bg-warning" />}
+      {item.overdue && <span aria-hidden className="absolute bottom-2.5 left-0 top-2.5 z-[1] w-[3px] rounded-r-full bg-[linear-gradient(#f59e0b,#e11d48)] shadow-[0_0_12px_rgb(245_158_11/0.8)]" />}
       <div
-        className="relative bg-[var(--row-bg)]"
+        className={`relative ${dx < 0 ? "bg-solid" : "bg-[var(--row-bg)]"}`}
         style={{
           transform: dx ? `translateX(${dx}px)` : undefined,
           transition: dragging ? "none" : "transform var(--dur-spring) var(--ease-spring)",
@@ -187,7 +187,7 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href, tile = "ico
               type="button"
               aria-label={`Delete ${item.title}`}
               onClick={() => onDelete?.(item)}
-              className="pointer-events-none absolute right-1.5 top-[4px] z-[3] flex size-11 items-center justify-center rounded-full text-muted opacity-0 group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto transition-[opacity,color,background-color] duration-[var(--dur-fast)] hover:bg-danger-soft hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:hidden"
+              className="pointer-events-none absolute right-1.5 top-[5px] z-[3] flex size-11 items-center justify-center rounded-full text-muted opacity-0 group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto transition-[opacity,color,background-color] duration-[var(--dur-fast)] hover:bg-danger-soft hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:hidden"
             >
               <Trash2 aria-hidden className="size-[17px]" />
             </button>

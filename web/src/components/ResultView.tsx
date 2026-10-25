@@ -5,9 +5,9 @@
  */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronRight, Copy, ExternalLink, X } from "lucide-react";
+import { Check, ChevronRight, Copy, ExternalLink, Sparkles, X } from "lucide-react";
 import { api, asResult, errorText, sendCommand } from "@/lib/api";
-import type { AddedResult, CommandResult, DraftResult, PackResult, ProposalResult } from "@/lib/types";
+import type { AddedResult, CommandResult, DraftResult, ItemOut, PackResult, ProposalResult } from "@/lib/types";
 import { REFUSAL } from "@/lib/types";
 import { useCommandContext } from "./CommandContext";
 import { ItemList } from "./ItemList";
@@ -19,9 +19,10 @@ interface Props {
   result: CommandResult;
   onResult?: (r: CommandResult) => void;
   onClear?: () => void;
+  itemFilter?: (item: ItemOut) => boolean;
 }
 
-export function ResultView({ result, onResult, onClear }: Props) {
+export function ResultView({ result, onResult, onClear, itemFilter }: Props) {
   const ctx = useCommandContext();
   const router = useRouter();
   const [local, setLocal] = useState<CommandResult | null>(null);
@@ -40,7 +41,7 @@ export function ResultView({ result, onResult, onClear }: Props) {
       return <p className="px-4 py-3.5 text-[15px] leading-relaxed" data-testid="result-message">{shown.text}</p>;
     case "refusal":
       return (
-        <p className="px-4 py-3.5 text-[15px] text-muted" data-testid="result-refusal">
+        <p className="px-4 py-4 text-[15px] text-muted" data-testid="result-refusal">
           {REFUSAL}
         </p>
       );
@@ -71,12 +72,23 @@ export function ResultView({ result, onResult, onClear }: Props) {
         </div>
       );
     case "items":
-      return <ItemList items={shown.items} emptyText={shown.empty_text ?? "Nothing matched."} label="Results" />;
+      return <ItemList items={shown.items} filter={itemFilter} emptyText={shown.empty_text ?? "Nothing matched."} label="Results" />;
     case "answer":
       return (
-        <ul data-testid="result-answer" className="py-1">
-          <ItemRow item={shown.item} wrap />
-        </ul>
+        <div data-testid="result-answer" className="pb-1 pt-3">
+          <p className="flex items-center gap-2 px-4 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted">
+            <Sparkles aria-hidden className="size-3.5 text-accent" />
+            Answer
+            {(shown.item.description?.quotes?.length ?? 0) > 0 && (
+              <span className="tabular rounded-full bg-accent-soft px-2 py-px text-[11px] tracking-normal text-accent">
+                {shown.item.description!.quotes!.length === 1 ? "1 source" : `${shown.item.description!.quotes!.length} sources`}
+              </span>
+            )}
+          </p>
+          <ul className="text-[16px]">
+            <ItemRow item={shown.item} wrap />
+          </ul>
+        </div>
       );
     case "pack":
       return <PackView pack={shown} />;
@@ -94,7 +106,9 @@ export function ResultView({ result, onResult, onClear }: Props) {
 export function PackView({ pack }: { pack: PackResult }) {
   return (
     <div data-testid="pack-view">
-      <h2 className="break-words px-4 pb-1 pt-4 font-display text-[22px] leading-tight md:text-[24px]">{pack.header}</h2>
+      <h2 className="break-words px-4 pb-2 pt-5 font-display text-[24px] leading-tight md:text-[28px]">
+        <span className="text-grad">{pack.header}</span>
+      </h2>
       {pack.sections.map((s) => (
         <PackSection key={s.key} section={s} />
       ))}
@@ -107,16 +121,16 @@ function PackSection({ section }: { section: PackResult["sections"][number] }) {
   if (section.items.length === 0) return null;
   return (
     <section>
-      <h3>
+      <h3 className="sticky top-[var(--sticky-top)] z-[5] border-y border-line bg-[color-mix(in_oklab,var(--surface-solid)_82%,transparent)] backdrop-blur-xl md:top-0">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className={`flex min-h-12 w-full items-center gap-2 px-4 pt-2 text-left text-[12px] font-semibold uppercase tracking-[0.09em] ${section.tone === "warning" ? "text-warning" : "text-muted"}`}
+          className={`flex min-h-12 w-full items-center gap-2 px-4 text-left text-[12px] font-semibold uppercase tracking-[0.1em] ${section.tone === "warning" ? "text-warning" : "text-muted"}`}
         >
           <ChevronRight aria-hidden className={`size-3.5 transition-transform duration-[var(--dur-base)] ${open ? "rotate-90" : ""}`} />
           {section.title.replace(/\s*\(\d+\)$/, "")}
-          <span className="tabular rounded-full bg-sunken px-1.5 py-px text-[11px] tracking-normal">{section.items.length}</span>
+          <span className="tabular rounded-full bg-accent-soft px-2 py-px text-[11px] tracking-normal text-accent">{section.items.length}</span>
         </button>
       </h3>
       {open && <ItemList items={section.items} />}
@@ -134,7 +148,7 @@ export function AddedLine({ added }: { added: AddedResult }) {
   }, [added]);
   return (
     <div role="status" aria-live="polite" className="flex min-h-[var(--row-min)] items-center gap-3 px-4 text-[15px]" data-testid="result-added">
-      <span aria-hidden className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px] bg-success/12 text-success">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-success-soft text-success shadow-[0_0_18px_-4px_var(--success)]">
         <Check className="size-4" strokeWidth={2.5} />
       </span>
       <span className="min-w-0 flex-1 truncate">{state === "undone" ? "Undone." : state === "error" ? "Could not undo." : added.text}</span>
@@ -187,6 +201,7 @@ export function ProposalCard({
             try {
               const r = await api.post<unknown>(`${base}/confirm`, { token: proposal.confirm_token });
               onDone(asResult(r, "Added."));
+              toast({ text: "Added to your calendar", tone: "success" });
             } catch (e) {
               setError(errorText(e));
             } finally {
@@ -236,6 +251,7 @@ export function DraftSheet({ draft, onClose }: { draft: DraftResult; onClose?: (
   const [body, setBody] = useState(draft.body);
   const [copied, setCopied] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function save() {
     try {
@@ -291,6 +307,7 @@ export function DraftSheet({ draft, onClose }: { draft: DraftResult; onClose?: (
             try {
               await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
               setCopied(true);
+              toast({ text: "Draft copied", tone: "success", seconds: 2 });
               setTimeout(() => setCopied(false), 2000);
             } catch {
               setCopied(false);

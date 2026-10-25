@@ -11,7 +11,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: "list",
-  use: { baseURL: REAL ? "http://localhost:3000" : "http://localhost:3100", trace: "off" },
+  // serviceWorkers: "block" so page.route() mocks are never bypassed by the production service worker.
+  use: { baseURL: REAL ? "http://localhost:3000" : "http://localhost:3100", trace: "off", serviceWorkers: "block" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   ...(REAL ? { testMatch: /e2e-real\.spec\.ts/ } : {}),
   webServer: REAL

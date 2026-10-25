@@ -110,3 +110,36 @@ export function tileTone(title: string): SourceKey {
   for (const ch of title) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return TILE_SOURCES[h % TILE_SOURCES.length];
 }
+
+const IST_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" });
+const IST_HM = new Intl.DateTimeFormat("en-GB", { timeZone: IST, hour: "numeric", minute: "numeric", hourCycle: "h23" });
+const IST_CLOCK = new Intl.DateTimeFormat("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit", hour12: true });
+
+/** "2026-10-25" for the IST calendar day of a date. */
+export function istDayKey(d: Date): string {
+  return IST_DAY.format(d);
+}
+
+/** Hours since IST midnight as a float (10:30 -> 10.5). */
+export function istHourFloat(d: Date): number {
+  const [h, m] = IST_HM.format(d).split(":").map(Number);
+  return h + m / 60;
+}
+
+/** "10:20 am" in IST. */
+export function istClock(d: Date): string {
+  return IST_CLOCK.format(d).replace(/\s?(am|pm)$/i, (s) => ` ${s.trim().toUpperCase()}`);
+}
+
+/** "in 45 min", "in 2 h 10 min", "in 3 days" (or "now"). */
+export function relativeIn(mins: number): string {
+  if (mins <= 0) return "now";
+  if (mins < 60) return `in ${mins} min`;
+  if (mins < 60 * 24) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `in ${h} h ${m} min` : `in ${h} h`;
+  }
+  const d = Math.round(mins / (60 * 24));
+  return `in ${d} day${d === 1 ? "" : "s"}`;
+}

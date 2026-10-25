@@ -28,7 +28,7 @@ function ShareInner() {
         }
       }}
     >
-      <h1 className="px-1 pt-4 font-display text-[34px] leading-tight">New task</h1>
+      <h1 className="px-1 pt-4 font-display text-[44px] font-bold leading-tight tracking-[-0.04em]"><span className="text-grad">New task</span></h1>
       <label className="block text-[12.5px] font-medium text-muted">
         Task
         <input required value={title} onChange={(e) => setTitle(e.target.value)} className="field mt-1.5" />

@@ -25,12 +25,12 @@ export function fmtIst(iso: string): string {
 }
 
 const linkBtn =
-  "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 text-[13.5px] font-medium text-accent transition-colors duration-[var(--dur-fast)] hover:border-accent hover:bg-accent-soft";
+  "press inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--accent)_30%,transparent)] bg-accent-soft px-4 text-[13.5px] font-semibold text-accent hover:border-accent hover:shadow-[0_8px_22px_-10px_var(--glow)]";
 const actionBtn =
-  "inline-flex min-h-11 items-center rounded-full border border-line-strong bg-raised px-4 text-[13.5px] font-medium text-text transition-colors duration-[var(--dur-fast)] hover:border-accent hover:text-accent disabled:opacity-60";
+  "btn text-[13.5px] disabled:opacity-60";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-muted">{children}</p>;
+  return <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{children}</p>;
 }
 
 export function ItemDescription({ item }: { item: ItemOut }) {
@@ -88,7 +88,7 @@ export function ItemDescription({ item }: { item: ItemOut }) {
           <ul className="space-y-3">
             {d.quotes.map((q, i) => (
               <li key={i}>
-                <blockquote className="rounded-r-[var(--radius-sm)] border-l-[3px] border-accent bg-sunken/70 py-2.5 pl-3.5 pr-3 font-display text-[17px] italic leading-snug break-words">
+                <blockquote className="quote-glow font-quote text-[19px] leading-snug break-words">
                   “{q.text}”
                 </blockquote>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
@@ -134,7 +134,7 @@ export function ItemDescription({ item }: { item: ItemOut }) {
       {d.tags && d.tags.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label="Tags">
           {d.tags.map((t) => (
-            <li key={t} className="rounded-full bg-sunken px-2.5 py-0.5 text-[12.5px] text-muted">
+            <li key={t} className="rounded-full border border-line bg-sunken px-2.5 py-0.5 text-[12.5px] text-muted">
               #{t}
             </li>
           ))}
@@ -147,7 +147,7 @@ export function ItemDescription({ item }: { item: ItemOut }) {
           <ol className="relative space-y-1.5 border-l border-line pl-4 text-[13px] text-muted">
             {history.map((h, i) => (
               <li key={i} className="relative">
-                <span aria-hidden className="absolute -left-[20.5px] top-[7px] size-[7px] rounded-full border border-line-strong bg-raised" />
+                <span aria-hidden className="absolute -left-[21px] top-[6px] size-[9px] rounded-full bg-grad shadow-[0_0_8px_var(--glow)]" />
                 <span className="tabular text-text">{fmtIst(h.at)}</span> · {h.text}
               </li>
             ))}
@@ -183,7 +183,7 @@ export function ItemDescription({ item }: { item: ItemOut }) {
       )}
       {error && <p className="text-danger">{error}</p>}
       {result && (
-        <div className="rounded-[var(--radius-md)] border border-line">
+        <div className="panel overflow-clip">
           <ResultView result={result} onClear={() => setResult(null)} />
         </div>
       )}

@@ -137,3 +137,81 @@ motion respected, contrast checked against AA for text tokens in both themes.
 at 360×800, 390×844, 768×1024, 1024×768, 1440×900, 1920×1080, taken against the running dev
 servers with dev login and fixture data. Horizontal overflow measured at 0px on all 72.
 Note: full-page Settings captures show the fixed tab bar mid-page; that is a capture artefact.
+
+## 11. v2 bold direction (supersedes the "restrained" visual rules above)
+
+The owner rejected the minimal look ("Make the complex, fancy, beautiful, sexy style"). v2 keeps
+every behaviour, API contract and accessibility rule in §1–§9 and replaces the visual language and
+adds richer, data-honest experiences. Where this section conflicts with docs/UI_UX_PROMPT.md's "no
+gradients / no glass" rules, this section wins.
+
+### 11.1 Direction
+Dark-first luxury (deep midnight ink `#07060f`) and an equally rich pearl/iridescent light theme
+(`#f3f1fa`), both following the system setting. Signature gradient: electric violet → magenta →
+amber (`--grad`). A slow CSS-only aurora (four radial blobs, transform-only, 38–60 s) plus SVG film
+grain sits fixed behind everything (`.aurora` in the root layout). Content lives on glass
+(`.panel`, `.list-plain`: translucent fill, `backdrop-filter: blur(22px) saturate(170%)`, hairline
+border, inner top highlight, soft coloured shadow). Fonts (self-hosted by next/font): Bricolage
+Grotesque (display, titles, numbers, wordmark), Geist (UI), Instrument Serif italic (verbatim
+quotes only), Geist Mono.
+
+### 11.2 Components
+- **Shell:** floating glass rail (laptop) with a "Command palette" button, gradient icon tiles and a
+  glowing gradient active indicator; phone: floating glass pill dock with a spring-sliding active
+  bubble plus a round gradient palette button beside it. Pages fade/rise in on tab change.
+- **Command orb:** glass bar with a gradient search glyph; on focus a rotating conic-gradient border
+  (`@property --orb-angle`) and violet/magenta glow; shimmer sweep while a command runs.
+- **Command palette (Ctrl/⌘K, rail button, phone FAB):** full-screen on phones, centred sheet on
+  laptops. Sections: Ask (typed text), Suggestions, Recent searches (`/api/find/recent`), Quick
+  actions (Find, Due this week, Revise a course, Add task → pre-fills "remind me to ", Block time →
+  pre-fills "block "), Jump to. Combobox + listbox ARIA, ↑/↓/Home/End/Enter/Esc, focus trapped and
+  restored. Everything runs through the tab's command box, so routing, the exact refusal, draft-only
+  email and Confirm-before-calendar are unchanged. "/" still focuses the box.
+- **Rows:** still one line (gradient source tile + title + one meta). Glass hover with inner
+  highlight, springy press, spring expand of descriptions; quotes are glowing gradient-edged blocks
+  in Instrument Serif; overdue rows get an amber→rose edge with glow.
+- **Today:** hero (greeting + live IST clock, 64/96 px gradient "Today", IST date, count-up chips for
+  overdue / today / coming up that scroll to their section), a gradient-bordered **Next up** card
+  (nearest future `due_at`; countdown bar only inside 3 h), a horizontally scrolling **Your day**
+  timeline (today's IST items with `due_at`, by hour, lane-packed pills, pulsing now marker), then
+  the glass sections. All numbers come from `/api/today`.
+- **Find:** gradient empty hero with source glyphs and example chips; results get a segmented
+  type filter (All / Files / Emails / Notes / Meetings, with counts) that filters on the client and
+  never re-queries; cited answers render in a gradient-bordered answer card with a source count.
+  The refusal still renders exactly "Not found in the documents provided." and nothing else.
+- **Revise:** course tiles are gradient glass cards (source-tinted) with hover tilt/lift and a
+  relative-volume bar (items ÷ largest course in the term) plus the item count; term switcher is the
+  segmented control; open packs have sticky glass group headers (`top: var(--sticky-top)` on
+  phones, 0 on laptop; panels use `overflow: clip` so sticky works).
+- **Tools:** app-launcher grid (64 px gradient app icons) plus four Quick actions cards. Delete =
+  trash on hover/focus (laptop) or touch-and-hold edit mode with jiggle + Done (phone); both Undo.
+- **Settings:** source-health board: ring (healthy ÷ total), one glass card per source with a
+  coloured status glow and label (Healthy / Needs attention / Retrying / Syncing / Off / Unknown),
+  tap a card to open its description. Other groups are glass panels.
+- **Toasts:** dark glass pill with pop-in; Undo toasts have a glowing gradient drain bar; success
+  (green glow) and error (rose glow) tones. Success toasts added for Refresh, Draft copied, Added to
+  calendar, Device token created, Notifications on.
+- **Micro-interactions:** `.press` squish on cards/tiles, chip hover lift + glow, staggered
+  entrance (`.stagger`, CSS animation-delay from `--i`; runs once on mount, never on re-render).
+
+### 11.3 Accessibility and limits
+- Text tokens (AA on glass over the darkest/lightest aurora mix): dark `--text #f5f3ff`,
+  `--text-muted #aca7ca` (≈7.5:1 on `#14112a`); light `--text #16132a`, `--text-muted #554f72`
+  (≈7:1 on white glass). Gradient text uses light stops on dark (`#c4b5fd→#f0abfc→#fcd34d`) and
+  dark stops on light (`#6d28d9→#be185d→#b45309`, each ≥4.5:1 on pearl) and is only used at ≥40 px.
+  Primary buttons are white on `#6d28d9→#a21caf` (light) / `#7c3aed→#c026d3` (dark), ≥4.5:1.
+  `--text-faint` is decorative only (chevrons, separators). UNVERIFIED: ratios were computed from
+  token values, not measured with a contrast tool on every aurora position.
+- `prefers-reduced-motion`: all animations and transitions are cut to ~0 (aurora, gradient pan,
+  orb spin, stagger, page transition, jiggle, count-up skips straight to the value); Playwright
+  checks the aurora, page and gradient-text durations.
+- Focus rings, 44 px targets, one h1 per page, landmarks and live regions are unchanged.
+- Tailwind note: the repo `.gitignore` contains `tools/`, which hid `src/app/(app)/tools` from
+  Tailwind's automatic scan; `globals.css` registers it with `@source`.
+- Performance: backdrop-filter is used on panels; on very old phones this may cost frames.
+
+### 11.4 Verification
+`web/tests/screenshots-v2.spec.ts` (mocked API, clock fixed at Mon 26 Oct 2026 10:20 IST) writes
+`docs/screenshots/v2-{today,today-full,find,find-empty,palette,revise,tools,settings}-{390x844,1440x900}-{dark,light}.png`
+against a production build on :3100, asserting zero horizontal overflow. `tests/app.spec.ts` covers
+the palette, Find type tabs, reduced motion and overflow at 320/360/390/768/1024/1280/1440.

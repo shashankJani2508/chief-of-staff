@@ -35,4 +35,4 @@ agent/config.json
 Thumbs.db
 .vscode/
 .idea/
-tools/
+/tools/

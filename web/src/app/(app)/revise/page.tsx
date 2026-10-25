@@ -11,7 +11,7 @@ import { tileTone } from "@/lib/ui";
 import { CommandBox, runCommand } from "@/components/CommandBox";
 import { CommandCtx } from "@/components/CommandContext";
 import { PackView } from "@/components/ResultView";
-import { EmptyState, ErrorLine, PageHeader, Panel, SectionHeading, SkeletonRows } from "@/components/States";
+import { EmptyState, ErrorLine, PageHeader, Panel, SectionHeading, Segmented, SkeletonRows } from "@/components/States";
 
 type Course = Catalogue["terms"][number]["courses"][number];
 
@@ -22,23 +22,33 @@ function abbrev(c: Course): string {
   return words.slice(0, 3).map((w) => w[0].toUpperCase()).join("") || c.name.slice(0, 2);
 }
 
-function CourseTile({ course, onOpen }: { course: Course; onOpen: () => void }) {
+function CourseTile({ course, max, onOpen }: { course: Course; max: number; onOpen: () => void }) {
   const tone = tileTone(course.name);
+  const pct = max > 0 ? Math.max(6, Math.round((course.count / max) * 100)) : 0;
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="panel group flex h-full min-h-[112px] w-full flex-col justify-between p-4 text-left shadow-none transition-[border-color,background-color] duration-[var(--dur-fast)] hover:border-line-strong hover:bg-hover active:bg-sunken focus-visible:outline-offset-2"
+      data-src-card={tone}
+      className="course-card group flex h-full min-h-[150px] w-full flex-col justify-between p-4 text-left focus-visible:outline-offset-2"
     >
       <span className="flex w-full items-start justify-between gap-2">
-        <span aria-hidden className="src-tile h-10 w-auto min-w-10 rounded-xl px-2.5 font-display text-[20px] leading-none" data-src={tone}>
+        <span aria-hidden className="src-tile h-11 w-auto min-w-11 rounded-[14px] px-2.5 font-display text-[18px] font-bold leading-none" data-src={tone}>
           {abbrev(course)}
         </span>
-        <ChevronRight aria-hidden className="mt-2 size-4 text-faint transition-transform duration-[var(--dur-base)] group-hover:translate-x-0.5 group-hover:text-muted" />
+        <ChevronRight aria-hidden className="mt-2.5 size-4 text-muted transition-transform duration-[var(--dur-base)] group-hover:translate-x-1 group-hover:text-text" />
       </span>
-      <span className="mt-3 block w-full min-w-0">
-        <span className="line-clamp-2 block text-[15px] font-medium leading-snug">{course.name}</span>
-        <span className="tabular mt-0.5 block text-[13px] text-muted">{course.count === 1 ? "1 item" : `${course.count} items`}</span>
+      <span className="mt-4 block w-full min-w-0">
+        <span className="font-display line-clamp-2 block text-[16.5px] font-semibold leading-snug tracking-[-0.015em]">{course.name}</span>
+        <span className="mt-2.5 flex items-center gap-2.5">
+          <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken">
+            <span
+              className="block h-full rounded-full"
+              style={{ width: `${pct}%`, background: "linear-gradient(90deg, var(--src), var(--src2))", boxShadow: "0 0 10px var(--src)" }}
+            />
+          </span>
+          <span className="tabular shrink-0 text-[12.5px] font-medium text-muted">{course.count === 1 ? "1 item" : `${course.count} items`}</span>
+        </span>
       </span>
     </button>
   );
@@ -82,15 +92,16 @@ export default function RevisePage() {
 
   return (
     <CommandCtx.Provider value={pack ? { tab: "revise", pack_key: pack.pack_key } : { tab: "revise" }}>
-      <div className="sticky top-0 z-20 -mx-4 bg-surface px-4 pb-2 pt-2 md:static md:mx-0 md:px-0 md:pt-0">
+      <div className="sticky-glass sticky top-0 z-30 -mx-4 px-4 pb-2.5 pt-2 md:static md:mx-0 md:px-0 md:pt-0">
         <CommandBox />
       </div>
       <PageHeader
         title="Revise"
+        eyebrow="Revise & prep"
         context={cat && !pack && !packLoading ? <span>{terms.reduce((n, t) => n + t.courses.length, 0)} courses across {terms.length === 1 ? "1 term" : `${terms.length} terms`}</span> : null}
       />
       {(pack || packLoading) && (
-        <button type="button" className="-ml-1 mt-2 inline-flex min-h-11 items-center gap-1 rounded-full pl-2 pr-4 text-sm font-medium text-muted hover:bg-sunken hover:text-text" onClick={() => setPack(null)}>
+        <button type="button" className="btn -ml-1 mt-2 pl-3" onClick={() => setPack(null)}>
           <ChevronLeft aria-hidden className="size-4" /> All courses
         </button>
       )}
@@ -112,7 +123,7 @@ export default function RevisePage() {
       {!pack && !packLoading && !cat && !error && (
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="skeleton h-[112px] rounded-[var(--radius-lg)]" />
+            <div key={i} className="skeleton h-[150px] rounded-[var(--radius-lg)]" />
           ))}
         </div>
       )}
@@ -124,31 +135,17 @@ export default function RevisePage() {
             </Panel>
           )}
           {terms.length > 1 && (
-            <div role="tablist" aria-label="Term" className="mt-5 inline-flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-raised p-1 shadow-[var(--shadow-1)]">
-              {terms.map((t) => {
-                const on = t.term === current?.term;
-                return (
-                  <button
-                    key={t.term}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    onClick={() => setTerm(t.term)}
-                    className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium transition-colors ${on ? "bg-ink text-ink-contrast" : "text-muted hover:text-text"}`}
-                  >
-                    {t.term}
-                  </button>
-                );
-              })}
+            <div className="mt-5 overflow-x-auto pb-1">
+              <Segmented label="Term" value={current?.term ?? ""} onChange={(v) => setTerm(v)} options={terms.map((t) => ({ value: t.term, label: t.term }))} />
             </div>
           )}
           {current && (
             <section aria-label={current.term}>
               <SectionHeading count={current.courses.length}>{current.term}</SectionHeading>
-              <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                {current.courses.map((c) => (
-                  <li key={c.id} className="min-w-0">
-                    <CourseTile course={c} onOpen={() => void openPack(() => api.get<PackResult>(`/api/revise/packs/course/${encodeURIComponent(String(c.id))}`))} />
+              <ul className="stagger grid grid-cols-2 gap-3 lg:grid-cols-3">
+                {current.courses.map((c, i) => (
+                  <li key={c.id} className="min-w-0" style={{ "--i": i } as React.CSSProperties}>
+                    <CourseTile course={c} max={Math.max(...current.courses.map((x) => x.count))} onOpen={() => void openPack(() => api.get<PackResult>(`/api/revise/packs/course/${encodeURIComponent(String(c.id))}`))} />
                   </li>
                 ))}
               </ul>
@@ -158,11 +155,14 @@ export default function RevisePage() {
           <SectionHeading>Interview prep</SectionHeading>
           <Panel>
             {!showInterview ? (
-              <button type="button" className="row-hit flex min-h-[60px] w-full items-center gap-3 px-3.5 text-left" onClick={() => setShowInterview(true)}>
-                <span aria-hidden className="src-tile" data-src="nexus">
-                  <BriefcaseBusiness className="size-4" />
+              <button type="button" className="row-hit flex min-h-[68px] w-full items-center gap-3.5 px-4 text-left" onClick={() => setShowInterview(true)}>
+                <span aria-hidden className="src-tile size-10 rounded-[13px]" data-src="nexus">
+                  <BriefcaseBusiness className="size-[18px]" />
                 </span>
-                <span className="min-w-0 flex-1 truncate">Build an interview pack</span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-display block truncate text-[16px] font-semibold">Build an interview pack</span>
+                  <span className="block truncate text-[13px] text-muted">Company and role, every note in one place</span>
+                </span>
                 <ChevronRight aria-hidden className="size-4 text-faint" />
               </button>
             ) : (
