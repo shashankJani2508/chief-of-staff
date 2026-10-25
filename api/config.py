@@ -100,6 +100,7 @@ class Settings(BaseSettings):
     # A tick stops STARTING new interval jobs once this many seconds have passed (reminders and the
     # brief always run first). cron-job.org gives up on a request after 30 s.
     cron_time_budget_s: float = 20.0
+    sync_time_budget_s: float = 150.0  # one source sync stops after this long, saves progress, resumes next run
 
     # --- Feature flags per source (CLAUDE.md rule 6). Off until configured and verified. ---
     source_gmail_enabled: bool = False

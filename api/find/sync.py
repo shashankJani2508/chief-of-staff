@@ -14,14 +14,17 @@ Feature flags: SOURCE_<TYPE>_ENABLED (and GOOGLE_KEEP_ENABLED for the Keep scope
 
 from __future__ import annotations
 
+import copy
 import logging
 import time
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.config import get_settings
+from api.models import Document
 from api.parsing import ParseError, UnsupportedFile
 from api.scheduler import job
 from api.sources.base import (
@@ -91,6 +94,22 @@ def _index_ref(db: Session, adapter: SourceAdapter, ref: DocumentRef, stats: dic
     stats["indexed"] += 1
 
 
+def _already_indexed(ref: DocumentRef, existing: dict[str, Any]) -> bool:
+    """True when this document is already stored and unchanged, so a resumed run can skip it cheaply.
+
+    Gmail messages never change once delivered (a ref only carries its id), so an existing row is enough.
+    Other sources compare the modified time the listing already provides.
+    """
+    if ref.deleted:
+        return False
+    row = existing.get(ref.source_id)
+    if row is None or row[1] is not None:  # unknown, or removed at the source before
+        return False
+    if ref.source_type == "gmail":
+        return True
+    return bool(ref.modified_at and row[0] and row[0] >= ref.modified_at)
+
+
 def sync_source(db: Session, source_type: str, adapter: SourceAdapter | None = None) -> bool:
     """Run one source now. Returns True on success, False if off, unknown, unavailable or failed."""
     if source_type not in ADAPTERS or not _enabled(source_type):
@@ -101,15 +120,31 @@ def sync_source(db: Session, source_type: str, adapter: SourceAdapter | None = N
     the_adapter = adapter or ADAPTERS[source_type]()
     note: list[str] = []
 
+    budget_s = get_settings().sync_time_budget_s
+    deadline = started + budget_s
+    prior_cursor = copy.deepcopy(row.cursor)
+    partial: list[bool] = []
+
     def run(db: Session) -> dict[str, Any]:
-        stats = {"listed": 0, "indexed": 0, "deleted": 0, "unreadable": 0}
+        stats = {"listed": 0, "indexed": 0, "skipped": 0, "deleted": 0, "unreadable": 0, "partial": 0}
         try:
             refs = the_adapter.list_changed(db, since)
         except (SourceUnavailable, SourceDisabled) as exc:
             note.append(str(exc)[:120])  # content-free by construction
             return stats
         stats["listed"] = len(refs)
-        for ref in refs:
+        existing = {sid: (mod, gone) for sid, mod, gone in db.execute(
+            select(Document.source_id, Document.modified_at, Document.deleted_at)
+            .where(Document.source_type == source_type))}
+        for i, ref in enumerate(refs):
+            if _already_indexed(ref, existing):
+                stats["skipped"] += 1
+                continue
+            if time.monotonic() > deadline:  # out of time: keep what is saved, finish on the next run
+                stats["partial"] = 1
+                stats["remaining"] = len(refs) - i
+                partial.append(True)
+                break
             _index_ref(db, the_adapter, ref, stats)
         pending = getattr(the_adapter, "unreadable", None)
         for name, reason in pending or []:
@@ -125,7 +160,10 @@ def sync_source(db: Session, source_type: str, adapter: SourceAdapter | None = N
         row.status_note = note[0] if note else None
         if note:  # nothing was synced: keep the old watermark so the first real run starts from it
             row.last_success_at = since
-        if not note:
+        if partial:  # unfinished: do not move the progress marker, so the next run re-lists and resumes
+            row.last_success_at = since
+            row.cursor = prior_cursor
+        elif not note:
             _rebuild_bm25(db)
     log.info("source sync source=%s ok=%s unavailable=%s ms=%d", source_type, ok, bool(note),
              int((time.monotonic() - started) * 1000))

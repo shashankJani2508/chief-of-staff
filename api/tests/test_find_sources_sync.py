@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -72,7 +72,7 @@ def test_flow_indexes_deletes_and_records_unreadable_name(db: Session, calls: di
     assert calls["upsert"] == [("ok", True)] and calls["deleted"] == ["gone"] and calls["rebuild"] == [1]
     row = get_source_row(db, "drive")
     assert row.consecutive_failures == 0 and row.last_success_at is not None
-    assert row.stats == {"listed": 3, "indexed": 1, "deleted": 1, "unreadable": 1}
+    assert row.stats == {"listed": 3, "indexed": 1, "skipped": 0, "deleted": 1, "unreadable": 1, "partial": 0}
     assert [u["name"] for u in row.unreadable or []] == ["Broken.pdf"]
     assert "broken file" not in str(row.unreadable)  # reason is the error type, never content
 
@@ -111,3 +111,50 @@ def test_jobs_registered() -> None:
     assert REGISTRY["sync_gmail"].minutes == get_settings().sync_interval_min
     assert REGISTRY["sync_granola"].minutes == get_settings().slow_sync_interval_min
     assert REGISTRY["sync_keep"].minutes == get_settings().slow_sync_interval_min
+
+
+def test_out_of_time_keeps_progress_marker_and_resumes(
+    db: Session, calls: dict[str, list[Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run that runs out of time must not move the watermark/cursor, or the rest would be lost."""
+    monkeypatch.setattr(get_settings(), "sync_time_budget_s", -1.0)  # deadline already passed
+    row = get_source_row(db, "gmail")
+    row.cursor = {"history_id": "old", "since": "2026-07-27"}
+    db.flush()
+    refs = [DocumentRef("gmail", "m1", "Email"), DocumentRef("gmail", "m2", "Email")]
+    assert sync.sync_source(db, "gmail", FakeAdapter("gmail", refs)) is True
+    row = get_source_row(db, "gmail")
+    assert calls["upsert"] == [] and calls["rebuild"] == []
+    assert row.stats and row.stats["partial"] == 1 and row.stats["remaining"] == 2
+    assert row.last_success_at is None  # not advanced
+    assert row.cursor == {"history_id": "old", "since": "2026-07-27"}  # restored, not the new one
+
+
+def test_resumed_run_skips_documents_already_stored(db: Session, calls: dict[str, list[Any]]) -> None:
+    from api.models import Document
+
+    db.add(Document(source_type="gmail", source_id="m1", title="stored"))
+    db.add(Document(source_type="drive", source_id="f1", title="old", modified_at=datetime(2026, 10, 1, tzinfo=UTC)))
+    db.flush()
+    assert sync.sync_source(db, "gmail", FakeAdapter("gmail", [DocumentRef("gmail", "m1", "Email"),
+                                                                 DocumentRef("gmail", "m2", "Email")])) is True
+    assert calls["upsert"] == [("m2", True)]
+    assert get_source_row(db, "gmail").stats["skipped"] == 1  # type: ignore[index]
+    drive_refs = [DocumentRef("drive", "f1", "a.pdf", modified_at=datetime(2026, 10, 1, tzinfo=UTC)),
+                  DocumentRef("drive", "f1", "a.pdf", modified_at=datetime(2026, 10, 5, tzinfo=UTC))]
+    calls["upsert"].clear()
+    assert sync.sync_source(db, "drive", FakeAdapter("drive", drive_refs)) is True
+    assert calls["upsert"] == [("f1", True)]  # the unchanged listing is skipped, the newer one is re-indexed
+
+
+def test_cron_runs_unfinished_sync_immediately(db: Session) -> None:
+    from api import cron
+
+    for t in ("gmail", "drive", "keep"):
+        get_source_row(db, t).enabled = True
+    get_source_row(db, "gmail").stats = {"partial": 1, "remaining": 40}
+    get_source_row(db, "drive").stats = {"partial": 0}
+    get_source_row(db, "keep").stats = {"partial": 1}
+    get_source_row(db, "keep").enabled = False  # a switched-off source never counts
+    db.commit()
+    assert cron._unfinished_sync_jobs() == {"sync_gmail"}

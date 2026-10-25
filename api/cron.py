@@ -30,7 +30,7 @@ from sqlalchemy import select
 from api import scheduler
 from api.config import get_settings
 from api.db import session_scope
-from api.models import Setting
+from api.models import Setting, Source
 from api.remind.clock import IST, now_utc
 
 log = logging.getLogger("cos.cron")
@@ -65,6 +65,13 @@ def _scheduled_today(spec: scheduler.JobSpec, now: datetime) -> datetime | None:
         return None
     local = now.astimezone(IST)
     return local.replace(hour=hour, minute=minute, second=0, microsecond=0).astimezone(now.tzinfo)
+
+
+def _unfinished_sync_jobs() -> set[str]:
+    """Job ids (sync_<source>) whose last run stopped early and still has documents left to index."""
+    with session_scope() as db:
+        return {f"sync_{s.type}" for s in db.scalars(select(Source).where(Source.enabled))
+                if (s.stats or {}).get("partial")}
 
 
 def brief_due(now: datetime) -> bool:
@@ -103,13 +110,16 @@ def tick(*, now: datetime | None = None, budget_s: float | None = None, interval
         run(BRIEF)
 
     last = _last_runs() if interval_jobs else {}
+    unfinished = _unfinished_sync_jobs() if interval_jobs else set()
     due: list[tuple[datetime, str]] = []
     never = datetime.min.replace(tzinfo=now.tzinfo)
     for spec in scheduler.REGISTRY.values() if interval_jobs else ():
         if spec.id in (ALWAYS, BRIEF):
             continue
         prev = last.get(spec.id)
-        if spec.minutes is not None:
+        if spec.id in unfinished:  # a sync that ran out of time continues right away
+            due.append((never, spec.id))
+        elif spec.minutes is not None:
             if prev is None or now - prev >= timedelta(minutes=spec.minutes) - INTERVAL_SLACK:
                 due.append((prev or never, spec.id))
         else:

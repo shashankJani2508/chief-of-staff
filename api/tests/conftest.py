@@ -61,7 +61,9 @@ logging.getLogger("pgserver").setLevel(logging.CRITICAL)  # silence its atexit c
 def _test_url() -> str:
     import pgserver
 
-    srv = pgserver.get_server(str(REPO_ROOT / ".pgdata"), cleanup_mode=None)
+    # Own data folder, separate from the dev database, so a force-killed dev server can never block the tests.
+    srv = pgserver.get_server(os.environ.get("COS_TEST_PGDATA") or str(REPO_ROOT / ".pgdata-test"),
+                              cleanup_mode=None)
     base = srv.get_uri().rsplit("/", 1)[0]
     with psycopg.connect(base + "/postgres", autocommit=True) as conn:
         conn.execute(
