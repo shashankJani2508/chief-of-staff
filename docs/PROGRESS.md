@@ -1,5 +1,21 @@
 # Progress
 
+## Free deployment prep: Vercel Hobby + Neon Free + cron-job.org (25 Oct 2026, not deployed)
+
+**Built**: serverless mode (`SCHEDULER_ENABLED=false` → no APScheduler, startup hooks lazily on the first
+request per cold start); `GET/POST /api/cron/tick` (Bearer `CRON_SECRET`, reminders every call, brief after
+08:00 IST until sent, other jobs by interval since last heartbeat, 20 s time box, `?interval_jobs=false`);
+NullPool on serverless; Vercel entrypoint `app.py`, `vercel.json`, `.vercelignore` allowlist, `.python-version`,
+runtime deps in `pyproject.toml` (= `api/requirements.txt`, test-enforced); `scripts/deploy_check.py`;
+`web/next.config.ts` fails Vercel builds without an https `API_ORIGIN`. Steps: `docs/DEPLOY.md`.
+**Tests**: ruff, mypy, `alembic check` clean; pytest 221 passed with `SOURCE_GMAIL/DRIVE/CALENDAR_ENABLED=false`
+(the local `.env` turns Gmail on, which makes the older `test_settings_status_shape` fail; not caused by this change).
+**Decision needed**: a 5-minute timer keeps Neon Free awake 24/7 (~186 of 100 CU-hours/month). See
+`docs/DEPLOY.md` "Read this first".
+**UNVERIFIED / known issues**: listed at the end of `docs/DEPLOY.md` (per-instance BM25 staleness, 300 s cap
+on first big syncs, cron-job.org 30 s timeout).
+**Next**: Shashank picks the timer/plan option, then follows `docs/DEPLOY.md` steps 1–11 (PROMPT 6).
+
 ## PROMPT 0–5: prototype build in progress (24 Oct 2026)
 
 **What is being built (in parallel, one owner per module; see `docs/ARCHITECTURE.md`)**

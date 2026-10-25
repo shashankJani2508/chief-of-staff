@@ -25,6 +25,7 @@ laptop helper (agent/) ──HTTPS + device token──► api/ /api/agent/*
 api/ ──► PostgreSQL + pgvector (embedded locally, Neon in production)
 api/ ──► Google APIs (Gmail RO, Drive RO, Calendar events), Gemini (LLM + embeddings)
 api/ in-process scheduler (APScheduler + advisory locks): syncs, reminders (5 min), brief (08:00 IST)
+   (serverless/Vercel: SCHEDULER_ENABLED=false, an external timer calls /api/cron/tick instead; docs/DEPLOY.md)
 ```
 
 The web app proxies `/api/*` and `/health` to the API (Next.js rewrites), so the session cookie is

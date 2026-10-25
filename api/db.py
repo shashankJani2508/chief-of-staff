@@ -2,7 +2,9 @@
 
 DATABASE_URL=embedded starts a local Postgres 16 + pgvector from the `pgserver` package (development
 only, no Docker needed). Otherwise DATABASE_URL is a normal postgres URL (e.g. Neon), and
-`postgres://` / `postgresql://` are rewritten to the psycopg 3 driver.
+`postgres://` / `postgresql://` are rewritten to the psycopg 3 driver; the query string (for Neon:
+`sslmode=require&channel_binding=require`) is passed through to libpq unchanged.
+Only transaction-scoped advisory locks are used, so Neon's PgBouncer pooler (transaction mode) is safe.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from functools import lru_cache
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from api.config import get_settings
 
@@ -48,9 +51,17 @@ def resolve_database_url() -> str:
     return _normalise(s.database_url)
 
 
+CONNECT_TIMEOUT_S = 10  # libpq connect_timeout: an unreachable database fails fast instead of hanging
+
+
 @lru_cache
 def get_engine() -> Engine:
-    return create_engine(resolve_database_url(), pool_pre_ping=True, future=True)
+    args = {"connect_timeout": CONNECT_TIMEOUT_S}
+    if get_settings().db_null_pool:
+        # Serverless: no connections kept between requests (a frozen or recycled function instance would
+        # otherwise hold dead sockets). Neon's pooled (-pooler) host does the pooling instead.
+        return create_engine(resolve_database_url(), poolclass=NullPool, connect_args=args, future=True)
+    return create_engine(resolve_database_url(), pool_pre_ping=True, connect_args=args, future=True)
 
 
 @lru_cache

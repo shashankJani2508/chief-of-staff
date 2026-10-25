@@ -166,11 +166,14 @@ def _send(db: Session, r: Reminder, item: Item, now: datetime, *, late: bool) ->
 def check_reminders(db: Session, now: datetime | None = None) -> dict[str, int]:
     """Send every pending reminder whose time has come. Safe to run twice or in parallel."""
     now = now or now_utc()
+    # With a slow external timer (e.g. every 15 min on the free plan), send reminders that fall due before
+    # the next tick now, so they arrive a little early instead of up to one interval late.
+    early = timedelta(minutes=max(0, get_settings().reminder_early_min))
     stats = {"sent": 0, "late": 0, "cancelled": 0}
     rows = db.execute(
         select(Reminder, Item)
         .join(Item, Item.id == Reminder.item_id)
-        .where(Reminder.status == "pending", Reminder.fire_at <= now)
+        .where(Reminder.status == "pending", Reminder.fire_at <= now + early)
         .order_by(Reminder.fire_at)
         .with_for_update(of=Reminder, skip_locked=True)
     ).all()

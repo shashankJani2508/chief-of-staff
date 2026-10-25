@@ -1,0 +1,9 @@
+/*
+!app.py
+!api
+!pyproject.toml
+!vercel.json
+!.python-version
+api/tests
+api/requirements-dev.txt
+**/__pycache__

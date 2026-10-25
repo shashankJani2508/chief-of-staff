@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # "embedded" = local Postgres+pgvector via the pgserver package (no Docker needed), data in .pgdata/
     database_url: str = "embedded"
     embedded_pg_dir: str = str(REPO_ROOT / ".pgdata")
+    # Connection pooling: "queue" = a normal SQLAlchemy pool (long-running server), "null" = open and
+    # close a connection per session (serverless + Neon's PgBouncer pooler). "auto" = "null" when
+    # SCHEDULER_ENABLED=false (serverless mode), else "queue".
+    db_pool: Literal["auto", "queue", "null"] = "auto"
 
     # --- Encryption (Fernet). Comma-separated: first key encrypts, all keys decrypt (rotation). ---
     data_encryption_key: str = ""
@@ -87,8 +91,15 @@ class Settings(BaseSettings):
     sync_interval_min: int = 15  # Gmail / Drive / Nexus
     slow_sync_interval_min: int = 60  # Granola / Keep
     reminder_interval_min: int = 5
+    reminder_early_min: int = 0  # send reminders this many minutes early (set to the timer interval - 1 on serverless)
     brief_hour_ist: int = 8
     brief_minute_ist: int = 0
+    # Serverless mode (SCHEDULER_ENABLED=false): an external timer calls /api/cron/tick with
+    # "Authorization: Bearer <CRON_SECRET>". Empty = the endpoint always answers 401.
+    cron_secret: str = ""
+    # A tick stops STARTING new interval jobs once this many seconds have passed (reminders and the
+    # brief always run first). cron-job.org gives up on a request after 30 s.
+    cron_time_budget_s: float = 20.0
 
     # --- Feature flags per source (CLAUDE.md rule 6). Off until configured and verified. ---
     source_gmail_enabled: bool = False
@@ -143,6 +154,10 @@ class Settings(BaseSettings):
     @property
     def personal_data_to_llm_allowed(self) -> bool:
         return self.gemini_data_policy == "all"
+
+    @property
+    def db_null_pool(self) -> bool:
+        return self.db_pool == "null" or (self.db_pool == "auto" and not self.scheduler_enabled)
 
     @property
     def cookie_secure(self) -> bool:

@@ -30,6 +30,8 @@ web/next-env.d.ts
 agent/queue/
 agent/state/
 agent/config.json
+# Vercel CLI project links (vercel link) in the repo root and web/
+.vercel/
 # OS / editor
 .DS_Store
 Thumbs.db

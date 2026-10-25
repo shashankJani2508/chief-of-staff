@@ -4,8 +4,14 @@ import type { NextConfig } from "next";
  * /api/* and /health are proxied to the FastAPI backend so the session cookie is same-origin.
  * Security headers apply to every page. Dev needs 'unsafe-eval' and websockets for HMR only.
  */
-const API_ORIGIN = process.env.API_ORIGIN || "http://localhost:8000";
+const API_ORIGIN = (process.env.API_ORIGIN || "http://localhost:8000").replace(/\/+$/, "");
 const isDev = process.env.NODE_ENV !== "production";
+
+// On Vercel (VERCEL=1 at build time) rewrites are fixed at build, so a missing or plain-http API_ORIGIN
+// would ship a site that proxies to localhost. Fail the build instead. See docs/DEPLOY.md.
+if (process.env.VERCEL === "1" && !API_ORIGIN.startsWith("https://")) {
+  throw new Error("API_ORIGIN must be set to the API project's https:// URL for Vercel builds");
+}
 
 const csp = [
   "default-src 'self'",
