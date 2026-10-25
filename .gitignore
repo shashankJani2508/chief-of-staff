@@ -38,3 +38,10 @@ Thumbs.db
 .vscode/
 .idea/
 /tools/
+.vercel
+.env*
+
+# Installed by the Vercel/Neon CLI, not part of the app
+.agents/
+skills-lock.json
+.env.local

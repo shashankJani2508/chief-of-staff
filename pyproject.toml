@@ -1,7 +1,7 @@
 [project]
 name = "chief-of-staff"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 # Runtime dependencies for the Vercel API project. MUST equal api/requirements.txt (a test checks this).
 # Vercel reads this root pyproject.toml before any requirements.txt, so this is what it installs.
 # Dev/test tools (api/requirements-dev.txt, incl. pgserver) are deliberately not listed.
