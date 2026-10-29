@@ -62,7 +62,7 @@ contract"), `docs/ARCHITECTURE.md` ("Decisions recorded", 24 Oct 2026) and the C
 | Q5 | Drive scope: whole Drive or specific folders? Include "Shared with me"? | PROMPT 2 | Drive sync off |
 | Q6 | Laptop folders to index (full paths) | PROMPT 2 | Laptop helper indexes nothing |
 | Q7 | Gmail: index from which date? | PROMPT 2 | Gmail sync off |
-| Q8 | Granola plan (Basic, Business, Enterprise) | PROMPT 2 | Granola adapter off |
+| Q8 | Granola plan (Basic, Business, Enterprise) | PROMPT 2 | **Answered 29 Oct 2026: free plan.** Personal API keys are not available on it (docs.granola.ai: Business or Enterprise needed), so the Granola adapter stays off. Options if wanted later: a Business/Enterprise seat (then add the `grn_` key), or export notes to a laptop folder for the laptop helper. No unofficial methods. |
 | Q9 | Google Keep needed (and allowed by MESA's admin)? | PROMPT 2 | Keep scope not requested |
 | Q10 | 6 real FIND test questions (3 answerable with file + location, 3 unanswerable) | PROMPT 2 | FIND eval runs on fixture questions only |
 | Q11 | AI tools for the Tools tab (name + link) | PROMPT 5 | Two labelled fixture tools in development |
