@@ -70,8 +70,12 @@ def _scheduled_today(spec: scheduler.JobSpec, now: datetime) -> datetime | None:
 def _unfinished_sync_jobs() -> set[str]:
     """Job ids (sync_<source>) whose last run stopped early and still has documents left to index."""
     with session_scope() as db:
-        return {f"sync_{s.type}" for s in db.scalars(select(Source).where(Source.enabled))
+        jobs = {f"sync_{s.type}" for s in db.scalars(select(Source).where(Source.enabled))
                 if (s.stats or {}).get("partial")}
+        flag = db.get(Setting, "nexus_content_partial")
+        if flag is not None and flag.value is True:
+            jobs.add("sync_nexus_content")
+        return jobs
 
 
 def brief_due(now: datetime) -> bool:

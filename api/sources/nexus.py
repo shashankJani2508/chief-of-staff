@@ -55,6 +55,8 @@ class NexusDeadline:
     # and reminded once that day at the "dateonly_reminder_time" setting (default 09:00 IST; see
     # api/remind/reminders.py). No time is invented for display.
     date_only: bool = False
+    # True once Nexus says it is submitted: stop reminding quietly (no "removed" alert), never import it new.
+    completed: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -113,6 +115,13 @@ def apply_deadline_snapshot(
         seen.add(sid)
         due = _due(d, now.tzinfo)
         item = existing.get(sid)
+        if d.completed:
+            if item is not None and item.completed_at is None:
+                item.completed_at = now
+                add_history(db, item, "completed", "Submitted on Nexus", now=now)
+                cancel_for_item(db, item)
+                stats["completed"] = stats.get("completed", 0) + 1
+            continue  # a submitted assignment we never saw is not worth importing
         if item is None:
             item = Item(kind="deadline", source_type=source_type, source_id=sid, title=d.title[:300], due_at=due,
                         payload=_payload(d, source_type, None))
@@ -161,13 +170,61 @@ def apply_deadline_snapshot(
     return stats
 
 
+NEXUS_HOME = "https://students.mesaschool.co.in/"  # deep links to one assignment are UNVERIFIED, so link home
+
+
+def _parse_when(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def assignment_to_deadline(a: dict[str, Any]) -> NexusDeadline | None:
+    """One Nexus assignment (tools/list_assignments) -> NexusDeadline; None when it has no due date."""
+    due = a.get("dueAt")
+    if not due:
+        return None
+    marks = a.get("maxMarks")
+    bits = []
+    if marks:
+        bits.append(f"Max marks: {marks}")
+    bits.append("Late submission allowed" if a.get("allowLate") else "No late submission")
+    if a.get("isGroup"):
+        bits.append("Group assignment")
+    status = str(a.get("submissionStatus") or "")
+    return NexusDeadline(
+        title=str(a.get("title") or "Assignment"), due_at=_parse_when(str(due)), nexus_id=str(a["id"]),
+        course=a.get("course") or None, link=NEXUS_HOME, description=". ".join(bits) + ".",
+        completed=status not in ("not_submitted", "", "draft"),  # other statuses: UNVERIFIED, treated as done
+        extra={"cutoff": a.get("cutoffAt"), "status": status},
+    )
+
+
 class NexusAdapter:
-    """Fetch side. Disabled until Shashank approves an access method (docs/NEXUS.md)."""
+    """Fetch side: Nexus's official MCP server, read-only (see api/sources/nexus_mcp.py)."""
 
     source_type = "nexus"
 
+    def __init__(self) -> None:
+        self.no_date = 0
+
     def fetch_deadlines(self, db: Session) -> list[NexusDeadline]:
-        raise SourceDisabled("Nexus access method not approved yet — see docs/NEXUS.md")
+        from api.config import get_settings
+        from api.sources.nexus_mcp import NexusClient
+
+        url = get_settings().nexus_mcp_url
+        if not url:
+            raise SourceDisabled("NEXUS_MCP_URL is not set")
+        with NexusClient(url) as client:
+            data = client.call("list_assignments", {"status": "all"})
+        out: list[NexusDeadline] = []
+        self.no_date = 0
+        for a in (data or {}).get("assignments", []):
+            d = assignment_to_deadline(a)
+            if d is None:
+                if str(a.get("submissionStatus") or "") == "not_submitted":
+                    self.no_date += 1  # open but no due date: nothing to remind about
+                continue
+            out.append(d)
+        return out
 
 
 def check_failure_alert(db: Session, *, source_type: str = "nexus", now: datetime | None = None) -> bool:
@@ -204,7 +261,9 @@ def sync_nexus(db: Session, now: datetime | None = None) -> bool:
     adapter = NexusAdapter()
 
     def _run(s: Session) -> dict[str, Any]:
-        return apply_deadline_snapshot(s, adapter.fetch_deadlines(s), now=now)
+        stats = apply_deadline_snapshot(s, adapter.fetch_deadlines(s), now=now)
+        stats["no_date"] = adapter.no_date
+        return stats
 
     ok = run_source_sync(db, "nexus", _run)
     if ok:

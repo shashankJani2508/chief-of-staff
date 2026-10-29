@@ -33,6 +33,8 @@ os.environ.update(
         "SOURCE_GMAIL_ENABLED": "false",
         "SOURCE_DRIVE_ENABLED": "false",
         "SOURCE_CALENDAR_ENABLED": "false",
+        "SOURCE_NEXUS_ENABLED": "false",
+        "NEXUS_MCP_URL": "",
         "REMINDER_EARLY_MIN": "0",
         "GOOGLE_CLIENT_ID": "test-client-id",
         "GOOGLE_CLIENT_SECRET": "test-client-secret",
@@ -61,9 +63,12 @@ logging.getLogger("pgserver").setLevel(logging.CRITICAL)  # silence its atexit c
 def _test_url() -> str:
     import pgserver
 
-    # Own data folder, separate from the dev database, so a force-killed dev server can never block the tests.
-    srv = pgserver.get_server(os.environ.get("COS_TEST_PGDATA") or str(REPO_ROOT / ".pgdata-test"),
-                              cleanup_mode=None)
+    # A fresh data folder per test run (OS temp dir), separate from the dev database. A server force-killed
+    # by a restart cannot recover on Windows, so a reused folder would block every later run.
+    import tempfile
+
+    data_dir = os.environ.get("COS_TEST_PGDATA") or tempfile.mkdtemp(prefix="cos-pgtest-")
+    srv = pgserver.get_server(data_dir, cleanup_mode="stop")
     base = srv.get_uri().rsplit("/", 1)[0]
     with psycopg.connect(base + "/postgres", autocommit=True) as conn:
         conn.execute(

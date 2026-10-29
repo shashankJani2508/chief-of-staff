@@ -4,3 +4,4 @@ import api.actions.handlers  # noqa: F401
 import api.find.handlers  # noqa: F401
 import api.remind.handlers  # noqa: F401
 import api.revise.handlers  # noqa: F401
+import api.sources.nexus_content  # noqa: F401
