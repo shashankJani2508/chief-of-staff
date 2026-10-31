@@ -1,34 +1,23 @@
-"""In-memory BM25 keyword index (rank_bm25.BM25Okapi) over every searchable passage.
+"""Tokeniser, stopwords and the `Entry` result type for keyword search.
 
-Why in memory: passage text is encrypted in the database, so keyword scoring has to run on decrypted
-text inside the API process. Nothing decrypted is written to disk or logs.
+Keyword retrieval itself is in api/find/fts.py (blind index in PostgreSQL + BM25 over the candidates);
+nothing is built in memory any more. `invalidate()` / `rebuild()` / `top()` stay as thin compatibility
+shims so existing callers (sync, delete-all, agent ingest, eval, fixtures) keep working.
 
-Each passage's tokens = its text + its document's title + AI description, so a title or meaning
-match ranks every passage of that document. Tokeniser (PROMPT 2 Step D): lowercase, split on
-non-alphanumerics, keep numbers, no stemming. Checked against rank_bm25 0.2.2 source:
-`BM25Okapi(corpus: list[list[str]])`, `get_scores(query_tokens) -> numpy array` (one score per doc);
-an empty corpus divides by zero, so it is never built empty.
+Tokeniser (PROMPT 2 Step D): lowercase, split on non-alphanumerics, keep numbers, no stemming.
 """
 
 from __future__ import annotations
 
-import logging
 import re
-import threading
-import time
 from dataclasses import dataclass
-from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-
-from api.models import Document, Passage, Setting
-
-log = logging.getLogger("cos.find.bm25")
 
 _TOKEN = re.compile(r"[a-z0-9]+")
 
-# Used only to decide whether a passage "matches" at all (never removed from the BM25 corpus).
+# Not indexed and not required to match: a query is matched on its other tokens.
 STOPWORDS = frozenset({
     "a", "an", "the", "my", "me", "i", "is", "are", "was", "of", "for", "to", "in", "on", "and", "or",
     "where", "what", "which", "who", "how", "when", "find", "show", "open", "get", "file", "doc",
@@ -47,80 +36,25 @@ class Entry:
     document_id: int
     location: str
     text: str
-    tokens: frozenset[str]
-
-
-_lock = threading.Lock()
-_bm25: Any = None
-_entries: list[Entry] = []
-_built = False
+    tokens: frozenset[str] = frozenset()  # unused now (kept for the old shape)
 
 
 def invalidate() -> None:
-    """Mark the index stale; the next search rebuilds it."""
-    global _built
-    with _lock:
-        _built = False
+    """No-op: the blind index lives in the database and is kept current at write time."""
 
 
 def rebuild(db: Session) -> dict[str, int]:
-    from rank_bm25 import BM25Okapi
+    """No-op compatibility shim: nothing is rebuilt. Returns the indexed counts (one cheap query)."""
+    from api.models import Document, Passage
 
-    global _bm25, _entries, _built
-    started = time.monotonic()
-    rows = db.execute(
-        select(Passage, Document.title, Document.ai_description)
-        .join(Document, Passage.document_id == Document.id)
-        .where(Document.deleted_at.is_(None))
-        .order_by(Passage.document_id, Passage.position)
-    ).all()
-    entries: list[Entry] = []
-    corpus: list[list[str]] = []
-    docs: set[int] = set()
-    for p, title, about in rows:
-        toks = tokenize(f"{p.text} {title} {about or ''}")
-        entries.append(Entry(p.id, p.document_id, p.location, p.text, frozenset(toks)))
-        corpus.append(toks)
-        docs.add(p.document_id)
-    index = BM25Okapi(corpus) if corpus else None
-    with _lock:
-        _bm25, _entries, _built = index, entries, True
-    stats = {"passages": len(entries), "documents": len(docs),
-             "build_ms": int((time.monotonic() - started) * 1000)}
-    row = db.get(Setting, "bm25_stats")
-    if row is None:
-        db.add(Setting(key="bm25_stats", value=stats))
-    else:
-        row.value = stats
-    log.info("bm25 rebuilt passages=%d documents=%d ms=%d", stats["passages"], stats["documents"],
-             stats["build_ms"])
-    return stats
+    n = db.scalar(select(func.count(Passage.ntokens)))  # index-only scan on ix_passages_ntokens
+    docs = db.scalar(select(func.count()).select_from(Document).where(Document.deleted_at.is_(None)))
+    return {"passages": int(n or 0), "documents": int(docs or 0), "build_ms": 0}
 
 
-def top(db: Session, query: str, *, limit: int = 50, allowed_docs: set[int] | None = None) -> list[tuple[Entry, float]]:
-    """Top passages sharing at least one non-stopword query token, ranked by BM25 score.
+def top(
+    db: Session, query: str, *, limit: int = 50, allowed_docs: set[int] | None = None
+) -> list[tuple[Entry, float]]:
+    from api.find import fts
 
-    Membership is decided by token overlap, not `score > 0`: BM25Okapi's idf goes negative for terms
-    in more than half the passages (always so in a tiny corpus), which would hide real matches.
-    """
-    with _lock:
-        built = _built
-    if not built:
-        rebuild(db)
-    q = tokenize(query)
-    with _lock:
-        index, entries = _bm25, _entries
-    if index is None or not q:
-        return []
-    must = {t for t in q if t not in STOPWORDS} or set(q)
-    scores = index.get_scores(q)
-    ranked = sorted(
-        (
-            (entries[i], float(s))
-            for i, s in enumerate(scores)
-            if (allowed_docs is None or entries[i].document_id in allowed_docs) and must & entries[i].tokens
-        ),
-        key=lambda t: t[1],
-        reverse=True,
-    )
-    return ranked[:limit]
+    return fts.top(db, query, limit=limit, allowed_docs=allowed_docs)

@@ -16,7 +16,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from api.models.base import Base, EncryptedJSON, EncryptedText, TimestampMixin, utcnow
@@ -79,6 +81,9 @@ class Passage(Base):
             postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        Index("ix_passages_tsv", "tsv", postgresql_using="gin"),
+        Index("ix_passages_ntokens", "ntokens"),
+        Index("ix_passages_tsv_null", "id", postgresql_where=text("tsv IS NULL")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -89,6 +94,9 @@ class Passage(Base):
     text: Mapped[str] = mapped_column(EncryptedText, nullable=False)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))  # null until embedded
     position: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Blind keyword index (api/find/blind.py): keyed-hash lexemes, never words. NULL until indexed.
+    tsv: Mapped[Any | None] = mapped_column(TSVECTOR, deferred=True)
+    ntokens: Mapped[int | None] = mapped_column(Integer)
 
     document: Mapped[Document] = relationship(back_populates="passages")
 

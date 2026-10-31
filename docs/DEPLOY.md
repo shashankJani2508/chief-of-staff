@@ -57,7 +57,7 @@ calls the tick endpoint instead, and the API runs with `SCHEDULER_ENABLED=false`
 | `.vercelignore` | Allowlist: only `app.py`, `api/` (minus `api/tests`, `requirements-dev.txt`), `pyproject.toml`, `vercel.json`, `.python-version` are uploaded. `.env`, `.pgdata/`, `web/`, `agent/` never leave the laptop. |
 | `web/.vercelignore` | Keeps `node_modules`, `.next`, test output and `.env*` out of the web upload. |
 | `api/cron.py`, `api/routes/cron.py` | `GET`/`POST /api/cron/tick` (see below). |
-| `api/startup.py`, `api/main.py` | With `SCHEDULER_ENABLED=false`: APScheduler never starts; startup hooks (BM25 rebuild, source rows) run once per cold start on the first request, thread-safe, failures logged and never fatal. |
+| `api/startup.py`, `api/main.py` | With `SCHEDULER_ENABLED=false`: APScheduler never starts; startup hooks (embedder and search-key checks, source rows; no index is built) run once per cold start on the first request, thread-safe, failures logged and never fatal. |
 | `api/db.py`, `api/config.py` | `DB_POOL=auto` → SQLAlchemy `NullPool` when the scheduler is off (Neon's PgBouncer does the pooling). New settings `CRON_SECRET`, `CRON_TIME_BUDGET_S`, `DB_POOL`. |
 | `web/next.config.ts` | Strips a trailing `/` from `API_ORIGIN`; on Vercel builds (`VERCEL=1`) the build fails unless `API_ORIGIN` starts with `https://`. |
 | `scripts/deploy_check.py` | Lists missing or unsafe production variables for both projects, by NAME only. |
@@ -233,10 +233,10 @@ repo root (API) and/or in `web/`. Changing `API_ORIGIN` needs a web redeploy.
 - **cron-job.org 30 s timeout.** A sync that runs longer is marked failed there, while Vercel keeps running it
   up to 300 s (UNVERIFIED: that a Python function keeps running after the caller disconnects). cron-job.org
   may disable a job after many failures in a row (UNVERIFIED). The split in step 8 keeps reminders separate.
-- **BM25 index is per function instance.** A sync rebuilds the keyword index only in the instance that ran it;
-  another warm instance keeps its older index until it restarts. Vector search (in Postgres) is always current.
-  Proposed fix (not done, FIND's module): stamp a version in `settings["bm25_stats"]` and rebuild when it
-  changes.
+- **Keyword search is in the database (blind index), not per function instance.** Nothing is built at cold start.
+  After deploying migration 0008 the `reindex_search` job backfills the old passages (a few minutes of timer
+  ticks; Settings shows nothing special, searches simply include more passages as they are indexed). It needs the
+  production `DATA_ENCRYPTION_KEY`, so it runs on the server, not on a laptop.
 - **4.5 MB request limit**: laptop helper uploads (`AGENT_MAX_PASSAGES_PER_REQUEST=500`) must stay under it;
   lower the setting if an upload gets HTTP 413.
 - **Web → API proxy timeout**: long requests go through the Next.js rewrite; UNVERIFIED what timeout Vercel

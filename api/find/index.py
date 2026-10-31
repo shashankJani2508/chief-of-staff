@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from api.config import get_settings
 from api.embeddings import get_embedder
+from api.find import blind
 from api.llm import LLMError, PersonalDataBlocked
 from api.models import Document, Passage, Setting, utcnow
 from api.parsing import ParsedPassage
@@ -89,12 +90,15 @@ def _describe(doc: Document, passages: list[ParsedPassage], *, personal: bool) -
 
 
 def upsert_document(db: Session, ref: DocumentRef, passages: list[ParsedPassage], *, personal: bool) -> Document:
+    blind.ensure_search_key(db)
     doc = db.scalars(
         select(Document).where(Document.source_type == ref.source_type, Document.source_id == ref.source_id)
     ).first()
     if doc is None:
         doc = Document(source_type=ref.source_type, source_id=ref.source_id, title=ref.title, tags_locked=False)
         db.add(doc)
+    old_title = doc.title if doc.id is not None else None  # None: a new document (no index to refresh)
+    old_about = doc.ai_description
     doc.title = ref.title
     doc.path = ref.path
     doc.link = ref.link
@@ -120,6 +124,9 @@ def upsert_document(db: Session, ref: DocumentRef, passages: list[ParsedPassage]
         db.flush()
         if doc.described_hash != new_hash:
             _describe(doc, passages, personal=personal)
+        blind.refresh_document(db, doc)  # blind keyword index of every new passage (title + description too)
+    elif doc.title != old_title or doc.ai_description != old_about:
+        blind.refresh_document(db, doc)
     db.flush()
     _invalidate_bm25()
     return doc
@@ -289,7 +296,9 @@ def backfill_descriptions(db: Session, *, limit: int = 20) -> int:
         if not passages:
             continue
         _describe(doc, passages, personal=doc.source_type != "fixture")
-        done += int(doc.ai_description is not None)
+        if doc.ai_description is not None:
+            done += 1
+            blind.refresh_document(db, doc)  # the description is part of every passage's keyword index
     db.flush()
     if done:
         _invalidate_bm25()  # descriptions feed the title/description boost
@@ -301,3 +310,9 @@ def backfill_descriptions(db: Session, *, limit: int = 20) -> int:
 def _backfill_job(db: Session) -> None:
     backfill_embeddings(db)
     backfill_descriptions(db)
+
+
+@job(blind.JOB_ID, minutes=30)
+def _reindex_search_job(db: Session) -> None:
+    """Resumable, time-budgeted fill of the blind keyword index (flag `search_index_partial`)."""
+    blind.reindex_pending(db)

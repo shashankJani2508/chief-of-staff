@@ -115,6 +115,7 @@ FIXTURES: list[dict[str, Any]] = [
 
 
 def seed(db: Session) -> int:
+    from api.find import blind
     from api.find.index import upsert_document
 
     for f in FIXTURES:
@@ -126,10 +127,8 @@ def seed(db: Session) -> int:
         doc.tags_locked = True
         doc.ai_description = f["about"]
         doc.described_hash = doc.content_hash
+        blind.refresh_document(db, doc)  # the fixed description is part of the keyword index
     db.flush()
-    from api.find import bm25
-
-    bm25.invalidate()
     return len(FIXTURES)
 
 

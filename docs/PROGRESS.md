@@ -23,7 +23,7 @@ on first big syncs, cron-job.org 30 s timeout).
   scheduler, push, shared contracts, test harness.
 - core-api: Google sign-in (allowlist), items dismiss/restore, Settings status, push, "Delete all my data", dev fixtures.
 - router: one command box, intent table, slash commands, IST date parsing (`api/dates.py`), router eval.
-- find: parsers, index (BM25 + pgvector + RRF), per-file AI description, evidence-gated answers, laptop-helper ingest, FIND eval.
+- find: parsers, index (blind keyword index in PostgreSQL + BM25 on candidates + pgvector + RRF), per-file AI description, evidence-gated answers, laptop-helper ingest, FIND eval.
 - remind: Today sections, tasks, reminders at T−60, 08:00 IST brief (+ Monday "Week ahead"), Nexus/Calendar adapters (behind flags).
 - revise: course/term and interview packs.
 - actions: drafts (never sent), calendar proposals with Confirm/Undo, Tools tab.
@@ -53,3 +53,11 @@ Key-rotation re-encryption job not written. Push to the phone needs HTTPS (PROMP
 
 **Next**: integrate and test the prototype end to end with fixtures; then Google Cloud setup (`docs/GOOGLE_SETUP.md`),
 answers to Q1/Q5–Q10/Q12, and PROMPT 6 (go live) once hosting (Q13) is approved.
+
+## Update: fast keyword search (blind index)
+
+Cold Find was ~20 s because the in-memory BM25 index was rebuilt from all passages on every cold instance. Now
+`passages.tsv` (keyed-hash lexemes, migration 0008) + `fts.py` answer from PostgreSQL; nothing is built at start-up.
+Backfill: the `reindex_search` job (flag `search_index_partial`) after deploying; `docs/SECURITY.md` explains the
+blind index. Tests: `api/tests/test_find_fts_*.py` (benchmark: `COS_BENCH=1 pytest api/tests/test_find_fts_bench.py -s`).
+UNVERIFIED: behaviour and timing on Neon (measured only on the embedded Postgres).

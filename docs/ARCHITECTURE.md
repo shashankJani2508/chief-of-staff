@@ -51,6 +51,7 @@ same-origin. The OAuth redirect URI is `http://localhost:3000/api/auth/callback`
 | `api/sources/base.py` | `DocumentRef`, `SourceAdapter`, `run_source_sync`, `record_success/failure`, `add_unreadable`, `ensure_source_rows`, `flag_enabled` |
 | `api/parsing/__init__.py` | `ParsedPassage`, `extract_passages(data, filename, mime)` contract, `UnsupportedFile`, `ParseError` |
 | `api/find/types.py` | `ScoredPassage`, `ScoredDocument` + signatures of `search_passages` / `search_documents` |
+| `api/find/blind.py`, `api/find/fts.py` | Keyword search (no in-memory index): `passages.tsv` holds keyed-hash lexemes (HMAC of each token, key derived from the first `DATA_ENCRYPTION_KEY`); `fts.top` finds candidates with the GIN index, scores BM25 in Python with real corpus statistics (N, df, avg length from the table), then decrypts only the top results. Written by `index.upsert_document`; the resumable `reindex_search` job fills old rows (flag `search_index_partial`). `bm25.invalidate/rebuild` are no-op shims. |
 | `api/find/verify.py` | `verify_quote(quote, passage_text)` (exact substring after whitespace + quote normalisation only) |
 | `api/tests/conftest.py` | fixtures `db`, `client`, `auth_client`, `fake_llm`; per-process test DB; local embedder |
 

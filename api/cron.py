@@ -78,6 +78,9 @@ def _unfinished_sync_jobs() -> set[str]:
         flag = db.get(Setting, "nexus_courses_partial")
         if flag is not None and flag.value is True:
             jobs.add("sync_nexus_courses")
+        flag = db.get(Setting, "search_index_partial")
+        if flag is not None and flag.value is True:
+            jobs.add("reindex_search")
         return jobs
 
 

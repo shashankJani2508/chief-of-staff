@@ -3,7 +3,7 @@
 Implemented in api/find/search.py (FIND feature):
 
     search_passages(db, query, *, limit=50, doc_ids=None, filters=None) -> list[ScoredPassage]
-        hybrid BM25 (rank_bm25.BM25Okapi) top-50 + pgvector top-50, merged by RRF (k=60)
+        hybrid keyword BM25 over the blind index (api/find/fts.py) top-50 + pgvector top-50, merged by RRF (k=60)
     search_documents(db, query, *, limit=10, doc_ids=None, filters=None) -> list[ScoredDocument]
         passages grouped by document, with title/AI-description boosts. No LLM call.
 

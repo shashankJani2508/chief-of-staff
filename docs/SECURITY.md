@@ -55,7 +55,40 @@ shows text can be partly reconstructed or its topic inferred from embeddings. Me
 (how many documents per course, when deadlines fall, which courses exist). A database leak together with the
 server's key exposes everything; protect the host account with 2-factor sign-in.
 
-Inside the API process, decrypted text is held in memory for BM25 search; it is never written to disk or logs.
+Decrypted text exists only in the API process while a request is served (and only for the few passages a search
+returns); it is never written to disk or logs. Keyword search no longer holds a decrypted corpus in memory.
+
+## Blind search index (keyword search)
+
+Passage text is encrypted, so PostgreSQL cannot index it. `passages.tsv` is a **blind index**: a PostgreSQL
+`tsvector` whose "words" are keyed hashes, never real words. For each token of a passage (its text, its document
+title and its AI description, lowercase alphanumerics, stopwords skipped) the lexeme is `h` + the first 10 hex
+characters of `HMAC-SHA256(search_key, token)`. A search hashes the query words the same way and PostgreSQL's GIN
+index finds the passages; BM25 scoring then runs in Python on those few candidates and only the top results are
+loaded and decrypted (`api/find/blind.py`, `api/find/fts.py`).
+
+**The key.** `search_key = HKDF-SHA256(first key in DATA_ENCRYPTION_KEY, info="cos-search-v1")`. It is derived on
+demand, never stored in the database and never logged. A separate derived key means the index key and the
+encryption key are not the same bytes; a database leak alone has neither.
+
+**What the index reveals to someone who has the database but not the key**
+- which passages share a word (two passages with the same lexeme contain the same token), and how often a word
+  repeats inside a passage (positions);
+- how many words each passage has (`ntokens`, the vector size) and how common each hashed word is overall
+  (frequency analysis could, in principle, guess very common words such as a person's name if the attacker also
+  knows the language and typical content; 40-bit lexemes also collide very rarely);
+- the same facts the embeddings already leak (topic similarity). Embeddings stay a separate, accepted residual risk.
+
+**What it does not reveal**: the words themselves, without the key, nor any sentence or order beyond token
+positions inside one passage. Titles and descriptions are indexed as hashes too, so they stay as protected as the text.
+Someone who has the database **and** the server key can rebuild the hashes, as with everything else
+(`docs/SECURITY.md` "residual risk").
+
+**Rotation.** Only the first (encrypting) Fernet key feeds the search key. When it changes, the stored
+`settings.search_key_id` (a truncated SHA-256 of the derived key, not the key) no longer matches: every `tsv` is
+cleared and the `reindex_search` job rebuilds them (flag `search_index_partial` makes the timer re-run it at once).
+Until then searches return results from the passages already re-indexed. Adding a *new* second key at the end of
+the list does not change the search key.
 
 ## Delete all my data
 
