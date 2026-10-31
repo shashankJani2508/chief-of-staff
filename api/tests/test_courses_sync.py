@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from alembic import command
@@ -37,6 +37,11 @@ class Client:
         self.calls.append((tool, args))
         if tool == "list_courses":
             return LIST
+        # Like the real server: get_schedule takes only `from` / `to` (ISO 8601 with offset), <= 62 days.
+        assert tool == "get_schedule" and set(args or {}) <= {"from", "to", "query"}, args
+        lo = datetime.fromisoformat(str((args or {})["from"]))
+        hi = datetime.fromisoformat(str((args or {})["to"]))
+        assert lo.utcoffset() == timedelta(hours=5, minutes=30) and 0 < (hi - lo).days <= 62
         return {"events": self.events}
 
 

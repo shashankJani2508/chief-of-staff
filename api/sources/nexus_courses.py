@@ -191,7 +191,11 @@ def sync_schedule(db: Session, client: Any, *, budget_s: float | None = None, cl
             _set_setting(db, CURSOR_KEY, i)
             break
         lo, hi = windows[i]
-        data = client.call("get_schedule", {"startDate": lo.isoformat(), "endDate": hi.isoformat()})
+        # get_schedule takes `from` / `to` (ISO 8601 with offset), at most 62 days; Mesa runs on India time.
+        data = client.call("get_schedule", {
+            "from": f"{lo.isoformat()}T00:00:00+05:30",
+            "to": f"{(hi + timedelta(days=1)).isoformat()}T00:00:00+05:30",
+        })
         part = upsert_events(db, list(data.get("events", [])), by_title)
         stats["windows"] += 1
         stats["sessions"] += part["sessions"]

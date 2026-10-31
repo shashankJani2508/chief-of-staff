@@ -85,12 +85,23 @@ def record_success(db: Session, source_type: str, stats: dict[str, Any] | None =
         row.stats = stats
 
 
+def describe_failure(exc: BaseException) -> str:
+    """Short, content-free description: exception type plus, for Google API errors, the HTTP status and
+    Google's own short reason phrase (e.g. "HttpError 403: Rate Limit Exceeded"). Never request or response bodies."""
+    name = type(exc).__name__
+    status = getattr(getattr(exc, "resp", None), "status", None)
+    if status is None:
+        return f"{name}: sync failed"
+    reason = " ".join(str(getattr(exc, "reason", "") or "").split())[:80]
+    return f"{name} {status}: {reason}" if reason else f"{name} {status}"
+
+
 def record_failure(db: Session, source_type: str, exc: BaseException) -> int:
     """Returns the new consecutive failure count. Message is content-free by construction."""
     row = get_source_row(db, source_type)
     now = utcnow()
     row.last_sync_at = now
-    row.last_error = f"{type(exc).__name__}: sync failed"
+    row.last_error = describe_failure(exc)
     row.last_error_at = now
     row.consecutive_failures = (row.consecutive_failures or 0) + 1
     return row.consecutive_failures
@@ -116,6 +127,6 @@ def run_source_sync(db: Session, source_type: str, fn: Callable[[Session], dict[
         return True
     except Exception as exc:
         failures = record_failure(db, source_type, exc)
-        log.warning("source sync failed source=%s type=%s failures=%d", source_type, type(exc).__name__,
+        log.warning("source sync failed source=%s error=%s failures=%d", source_type, describe_failure(exc),
                     failures)
         return False
