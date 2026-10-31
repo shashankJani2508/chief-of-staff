@@ -16,6 +16,7 @@ import {
   CalendarRange,
   CircleCheck,
   CornerDownLeft,
+  GraduationCap,
   History,
   Search,
   Settings,
@@ -39,6 +40,7 @@ interface Option {
 
 const GO: { href: string; label: string; icon: LucideIcon; tone: string }[] = [
   { href: "/today", label: "Today", icon: CalendarDays, tone: "calendar" },
+  { href: "/courses", label: "Courses", icon: GraduationCap, tone: "granola" },
   { href: "/find", label: "Find", icon: Search, tone: "nexus" },
   { href: "/revise", label: "Revise", icon: BookOpen, tone: "drive" },
   { href: "/tools", label: "Tools", icon: Wrench, tone: "keep" },
@@ -99,6 +101,7 @@ export function CommandPalette({ open, onClose, tab }: { open: boolean; onClose:
     const actions: Omit<Option, "group">[] = [
       { id: "a:find", label: "Find a file or answer", icon: Search, tone: "nexus", run: go("/find", () => fillCommand("")) },
       { id: "a:due", label: "Due this week", icon: CalendarRange, tone: "calendar", run: close(() => runCommand("what's due this week")) },
+      { id: "a:courses", label: "Open Courses", icon: GraduationCap, tone: "granola", run: go("/courses") },
       { id: "a:revise", label: "Revise a course", icon: BookOpen, tone: "drive", run: go("/revise") },
       { id: "a:task", label: "Add task", hint: "remind me to…", icon: CircleCheck, tone: "granola", run: close(() => fillCommand("remind me to ")) },
       { id: "a:block", label: "Block time", hint: "block…", icon: CalendarPlus, tone: "gmail", run: close(() => fillCommand("block ")) },

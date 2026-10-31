@@ -10,11 +10,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Text, func
+from sqlalchemy import DateTime, LargeBinary, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
-from api.crypto import decrypt, decrypt_json, encrypt, encrypt_json
+from api.crypto import decrypt, decrypt_bytes, decrypt_json, encrypt, encrypt_bytes, encrypt_json
 
 
 def utcnow() -> datetime:
@@ -49,6 +49,19 @@ class EncryptedJSON(TypeDecorator[Any]):
 
     def process_result_value(self, value: str | None, dialect: Any) -> Any:
         return None if value is None else decrypt_json(value)
+
+
+class EncryptedBytes(TypeDecorator[bytes]):
+    """BYTEA column holding a Fernet token of raw bytes (e.g. an uploaded photo)."""
+
+    impl = LargeBinary
+    cache_ok = True
+
+    def process_bind_param(self, value: bytes | None, dialect: Any) -> bytes | None:
+        return None if value is None else encrypt_bytes(value)
+
+    def process_result_value(self, value: bytes | None, dialect: Any) -> bytes | None:
+        return None if value is None else decrypt_bytes(bytes(value))
 
 
 class Base(DeclarativeBase):

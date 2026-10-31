@@ -111,7 +111,7 @@ export interface RefusalResult {
   type: "refusal";
   text: typeof REFUSAL;
 }
-export type TabName = "today" | "find" | "revise" | "tools" | "settings";
+export type TabName = "today" | "courses" | "find" | "revise" | "tools" | "settings";
 export interface NavigateResult {
   type: "navigate";
   tab: TabName;
@@ -204,4 +204,138 @@ export interface DeviceOut {
   created_at?: string;
   last_seen_at?: string | null;
   revoked?: boolean;
+}
+
+// ---- Courses tab (docs/COURSES_CONTRACT.md) ----
+
+export interface CourseNext {
+  starts_at: string; // ISO UTC
+  label: string; // IST, ready to display
+}
+
+export interface CourseCard {
+  id: number;
+  name: string;
+  instructor: string | null;
+  instructor_linkedin: string | null;
+  kind: "core" | "other";
+  term: string;
+  starts_on: string | null; // YYYY-MM-DD
+  ends_on: string | null;
+  lectures: number;
+  upcoming: number;
+  materials: number;
+  summaries: number;
+  next_lecture: CourseNext | null;
+}
+
+export interface CoursesResponse {
+  terms: { term: string; courses: CourseCard[] }[];
+  unsorted: { count: number };
+}
+
+export interface ActionItem {
+  title: string;
+  description?: string | null;
+  assignee?: string | null;
+  status: "PENDING" | "DONE";
+}
+
+export interface Attendee {
+  name: string;
+  email?: string | null;
+}
+
+export interface Summary {
+  document_id: number;
+  title: string;
+  at: string;
+  label: string;
+  duration_min: number | null;
+  notes_md: string;
+  action_items: ActionItem[];
+  attendees: Attendee[];
+  url: string | null;
+  dismiss_url: string | null;
+}
+
+export interface LinkRef {
+  title: string;
+  url: string;
+}
+
+export interface Lecture {
+  id: number;
+  number: number | null; // cancelled lectures are listed but not numbered
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  label: string;
+  status: "upcoming" | "past" | "cancelled";
+  room: string | null;
+  meeting_link: string | null;
+  attendance_required: boolean;
+  notes: string | null;
+  attachments: LinkRef[];
+  recording: LinkRef | null;
+  groups: Section[]; // Pre-reads, Slides, Post-reads, Resources, Other (non-empty only)
+  summary: Summary | null;
+  my_notes: HandNote[]; // newest first
+}
+
+export interface CourseDetail {
+  course: CourseCard;
+  lectures: Lecture[];
+  course_wide: Section[];
+}
+
+export interface UnsortedResponse {
+  summaries: Summary[];
+  picker: {
+    course_id: number;
+    name: string;
+    term: string;
+    lectures: { id: number; label: string; number: number | null }[];
+  }[];
+}
+
+export interface TreeNode {
+  text: string;
+  children: TreeNode[];
+}
+
+export interface DiagramNode {
+  id: string;
+  text: string;
+  boxed?: boolean;
+}
+
+export interface DiagramEdge {
+  from: string;
+  to: string;
+  label?: string | null;
+}
+
+export type TextStyle = "normal" | "heading" | "underlined" | "struck";
+
+export type Block =
+  | { type: "text"; text: string; style?: TextStyle; uncertain?: boolean }
+  | { type: "bullet"; level: number; text: string; uncertain?: boolean }
+  | { type: "checkbox"; checked: boolean; level: number; text: string; uncertain?: boolean }
+  | { type: "box"; children: Block[] }
+  | { type: "table"; rows: string[][] }
+  | { type: "tree"; root: TreeNode }
+  | { type: "diagram"; nodes: DiagramNode[]; edges: DiagramEdge[] }
+  | { type: "drawing"; note: string };
+
+export interface HandNote {
+  id: number;
+  lecture_id: number;
+  label: string;
+  created_at: string;
+  image_url: string;
+  blocks: Block[];
+  edited: boolean;
+  ai: { model: string; free_tier: boolean } | null;
+  dismiss_url: string | null;
 }

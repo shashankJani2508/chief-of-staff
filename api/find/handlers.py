@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 import api.dev.fixtures_find  # noqa: F401  (registers the fixtures startup hook before bm25)
 import api.find.sync  # noqa: F401  (registers sync_drive/sync_gmail/sync_granola/sync_keep jobs)
+from api.config import get_settings
 from api.find import bm25
 from api.find.answer import answer_question
 from api.find.index import check_embedder
@@ -41,4 +42,7 @@ def ask_docs(req: HandlerRequest) -> CommandResultOut:
 @startup_hook("bm25")
 def _bm25_startup(db: Session) -> None:
     check_embedder(db)
-    bm25.rebuild(db)
+    # Serverless (Vercel) cold starts must answer fast: downloading and indexing every passage here would
+    # block even the Today page for ~20 s. There the index is built lazily by the first search instead.
+    if get_settings().scheduler_enabled:
+        bm25.rebuild(db)

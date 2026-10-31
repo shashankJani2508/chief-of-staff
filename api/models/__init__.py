@@ -5,7 +5,7 @@ from api.models.base import Base, EncryptedJSON, EncryptedText, utcnow
 from api.models.core import ITEM_KINDS, SOURCE_TYPES, Item, OAuthToken, PushSubscription, Setting, Source
 from api.models.find import DOC_TYPES, EMBEDDING_DIM, DeviceToken, Document, Passage, RecentSearch
 from api.models.remind import Brief, ItemEvent, Notification, Reminder
-from api.models.revise import Course, PackCache, PackHidden
+from api.models.revise import Course, CourseSession, NoteImage, PackCache, PackHidden
 
 __all__ = [
     "DOC_TYPES",
@@ -16,6 +16,7 @@ __all__ = [
     "Brief",
     "CalendarProposal",
     "Course",
+    "CourseSession",
     "DeviceToken",
     "Document",
     "Draft",
@@ -24,6 +25,7 @@ __all__ = [
     "Item",
     "ItemEvent",
     "Notification",
+    "NoteImage",
     "OAuthToken",
     "PackCache",
     "PackHidden",

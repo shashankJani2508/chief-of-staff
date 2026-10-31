@@ -111,6 +111,7 @@ class Settings(BaseSettings):
     source_granola_enabled: bool = False
     source_laptop_enabled: bool = True
     nexus_mcp_url: str = ""  # token URL from Nexus -> Developer MCP Access (secret; server env only)
+    circleback_webhook_secret: str = ""  # Circleback automation "signing secret"; empty = webhook answers 503
     granola_api_key: str = ""  # Business/Enterprise only (UNVERIFIED); stored encrypted if saved via Settings
 
     # --- Source scoping (Q5 / Q7) ---

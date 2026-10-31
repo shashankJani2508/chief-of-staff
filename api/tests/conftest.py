@@ -61,11 +61,11 @@ logging.getLogger("pgserver").setLevel(logging.CRITICAL)  # silence its atexit c
 
 
 def _test_url() -> str:
-    import pgserver
-
     # A fresh data folder per test run (OS temp dir), separate from the dev database. A server force-killed
     # by a restart cannot recover on Windows, so a reused folder would block every later run.
     import tempfile
+
+    import pgserver
 
     data_dir = os.environ.get("COS_TEST_PGDATA") or tempfile.mkdtemp(prefix="cos-pgtest-")
     srv = pgserver.get_server(data_dir, cleanup_mode="stop")

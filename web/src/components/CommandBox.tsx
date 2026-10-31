@@ -17,6 +17,7 @@ import { ErrorLine, SkeletonRows } from "./States";
 
 const PLACEHOLDER: Record<string, string> = {
   today: "Ask, find, remind, draft…",
+  courses: "Ask about a lecture or course…",
   find: "Find a file, note or answer…",
   revise: "Search this pack or ask…",
   tools: "Ask or open a tool…",
@@ -25,6 +26,7 @@ const PLACEHOLDER: Record<string, string> = {
 
 export const SUGGESTIONS: Record<string, string[]> = {
   today: ["what's due this week", "my CV", "revise FSA"],
+  courses: ["what's next in my courses", "summary of my last lecture", "what's due this week"],
   find: ["my CV", "what's due this week", "revise FSA"],
   revise: ["revise FSA", "Corporate Finance pack", "what's due this week"],
   tools: ["draft a reply to the placement cell", "my CV", "what's due this week"],

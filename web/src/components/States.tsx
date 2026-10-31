@@ -139,12 +139,15 @@ export function Segmented<T extends string>({
   onChange,
   label,
   className = "",
+  tabs,
 }: {
   options: { value: T; label: string; count?: number }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   className?: string;
+  /** Tab semantics (role=tablist, arrow keys, aria-selected); `tabs` is the id prefix of tab + panel ids. */
+  tabs?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [bubble, setBubble] = useState<{ x: number; w: number } | null>(null);
@@ -155,7 +158,24 @@ export function Segmented<T extends string>({
     if (el) setBubble({ x: el.offsetLeft, w: el.offsetWidth });
   }, [idx, key]);
   return (
-    <div role="group" aria-label={label} className={`segmented ${className}`}>
+    <div
+      role={tabs ? "tablist" : "group"}
+      aria-label={label}
+      className={`segmented ${className}`}
+      onKeyDown={
+        tabs
+          ? (e) => {
+              const last = options.length - 1;
+              const k = e.key;
+              const next = k === "ArrowRight" ? Math.min(last, idx + 1) : k === "ArrowLeft" ? Math.max(0, idx - 1) : k === "Home" ? 0 : k === "End" ? last : -1;
+              if (next < 0) return;
+              e.preventDefault();
+              onChange(options[next].value);
+              refs.current[next]?.focus();
+            }
+          : undefined
+      }
+    >
       {bubble && <span aria-hidden className="segmented-bubble" style={{ width: bubble.w, transform: `translateX(${bubble.x - 4}px)` }} />}
       {options.map((o, i) => {
         const on = o.value === value;
@@ -166,7 +186,9 @@ export function Segmented<T extends string>({
               refs.current[i] = el;
             }}
             type="button"
-            aria-pressed={on}
+            {...(tabs
+              ? { role: "tab", id: `${tabs}-tab-${o.value}`, "aria-selected": on, "aria-controls": `${tabs}-panel`, tabIndex: on ? 0 : -1 }
+              : { "aria-pressed": on })}
             onClick={() => onChange(o.value)}
             className={`relative z-[1] flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13.5px] font-semibold transition-colors duration-[var(--dur-base)] active:scale-95 ${on ? "text-white" : "text-muted hover:text-text"} ${!bubble && on ? "bg-grad-strong" : ""}`}
           >

@@ -5,7 +5,7 @@
  * on touch, or the trash icon on hover / focus for mouse and keyboard. The parent list owns the
  * optimistic remove.
  */
-import { useId, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useId, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import {
   Bell,
   CalendarClock,
@@ -63,6 +63,8 @@ interface Props {
   tile?: "icon" | "letter";
   /** Answers wrap their sentence instead of truncating (the answer is the surface). */
   wrap?: boolean;
+  /** Replaces the standard description (Courses renders its own lecture detail). */
+  body?: ReactNode;
 }
 
 export function ItemTile({ item, tile = "icon" }: { item: ItemOut; tile?: "icon" | "letter" }) {
@@ -82,7 +84,7 @@ export function ItemTile({ item, tile = "icon" }: { item: ItemOut; tile?: "icon"
   );
 }
 
-export function ItemRow({ item, onDelete, defaultOpen = false, href, tile = "icon", wrap = false }: Props) {
+export function ItemRow({ item, onDelete, defaultOpen = false, href, tile = "icon", wrap = false, body }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const [mounted, setMounted] = useState(defaultOpen);
   const [dx, setDx] = useState(0);
@@ -201,7 +203,7 @@ export function ItemRow({ item, onDelete, defaultOpen = false, href, tile = "ico
             aria-label={open ? `${item.title} details` : undefined}
             inert={!open}
           >
-            <div>{mounted && <ItemDescription item={item} />}</div>
+            <div>{mounted && (body ?? <ItemDescription item={item} />)}</div>
           </div>
         )}
       </div>

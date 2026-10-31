@@ -55,3 +55,14 @@ def encrypt_json(value: Any) -> str:
 
 def decrypt_json(token: str) -> Any:
     return json.loads(decrypt(token))
+
+
+def encrypt_bytes(data: bytes) -> bytes:
+    return _fernet().encrypt(data)
+
+
+def decrypt_bytes(token: bytes) -> bytes:
+    try:
+        return _fernet().decrypt(token)
+    except InvalidToken:
+        raise ValueError("stored data could not be decrypted (wrong DATA_ENCRYPTION_KEY?)") from None

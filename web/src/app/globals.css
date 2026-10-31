@@ -988,7 +988,7 @@ main:has([data-testid="command-result"] > *) .find-hint {
   top: 6px;
   bottom: 6px;
   left: 6px;
-  width: calc((100% - 12px) / 4);
+  width: calc((100% - 12px) / var(--dock-n, 4));
   border-radius: 999px;
   background: var(--grad-soft);
   border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);

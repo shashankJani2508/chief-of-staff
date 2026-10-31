@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, CalendarDays, Command, Search, Settings, Sparkles, Wrench, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarDays, GraduationCap, Command, Search, Settings, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Me } from "@/lib/types";
 import { Brand } from "./Brand";
@@ -20,6 +20,7 @@ import { ToastProvider } from "./Toast";
 
 const TABS: { href: string; label: string; icon: LucideIcon; tab: string }[] = [
   { href: "/today", label: "Today", icon: CalendarDays, tab: "today" },
+  { href: "/courses", label: "Courses", icon: GraduationCap, tab: "courses" },
   { href: "/find", label: "Find", icon: Search, tab: "find" },
   { href: "/revise", label: "Revise", icon: BookOpen, tab: "revise" },
   { href: "/tools", label: "Tools", icon: Wrench, tab: "tools" },
@@ -155,13 +156,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="pb-safe pointer-events-none fixed inset-x-0 bottom-0 z-40 md:hidden">
           <div className="mx-auto flex max-w-md items-end gap-2 px-3" style={{ marginBottom: "var(--dock-gap)" }}>
-            <nav aria-label="Tabs" data-testid="tabbar" className="dock pointer-events-auto relative min-w-0 flex-1 rounded-full">
+            <nav aria-label="Tabs" data-testid="tabbar" className="dock pointer-events-auto relative min-w-0 flex-1 rounded-full" style={{ "--dock-n": TABS.length } as React.CSSProperties}>
               <span
                 aria-hidden
                 className="dock-bubble"
                 style={{ transform: `translateX(${Math.max(0, tabIndex) * 100}%)`, opacity: tabIndex < 0 ? 0 : 1 }}
               />
-              <ul className="relative grid h-[var(--tabbar-h)] grid-cols-4 px-1.5">
+              <ul className="relative grid h-[var(--tabbar-h)] grid-cols-5 px-0">
                 {TABS.map((t) => (
                   <li key={t.href} className="flex">
                     <NavLink {...t} active={tab === t.tab} variant="bottom" />
@@ -205,7 +206,7 @@ function NavLink({
       <Link
         href={href}
         aria-current={active ? "page" : undefined}
-        className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] font-semibold tracking-[0.01em] transition-[color,transform] duration-[var(--dur-base)] active:scale-95 ${active ? "text-text" : "text-muted"}`}
+        className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold tracking-[0] transition-[color,transform] duration-[var(--dur-base)] active:scale-95 ${active ? "text-text" : "text-muted"}`}
       >
         <Icon
           aria-hidden

@@ -116,7 +116,7 @@ export function PackView({ pack }: { pack: PackResult }) {
   );
 }
 
-function PackSection({ section }: { section: PackResult["sections"][number] }) {
+export function PackSection({ section }: { section: PackResult["sections"][number] }) {
   const [open, setOpen] = useState(!section.collapsed);
   if (section.items.length === 0) return null;
   return (

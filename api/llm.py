@@ -16,7 +16,9 @@ from __future__ import annotations
 import logging
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from typing import Any, Literal, Protocol, TypeVar
 
@@ -52,6 +54,7 @@ class LLM(Protocol):
         schema: type[T],
         personal: bool,
         tier: Tier = "fast",
+        images: list[tuple[bytes, str]] | None = None,
     ) -> T: ...
 
     def generate_text(
@@ -59,8 +62,22 @@ class LLM(Protocol):
     ) -> str: ...
 
 
+_upload_consent: ContextVar[bool] = ContextVar("llm_upload_consent", default=False)
+
+
+@contextmanager
+def upload_consent(given: bool) -> Iterator[None]:
+    """Request-scoped: Shashank explicitly agreed to send THIS upload to the provider, even under
+    GEMINI_DATA_POLICY=fixtures_only. Scheduler jobs never enter this context, so they stay blocked."""
+    token = _upload_consent.set(bool(given))
+    try:
+        yield
+    finally:
+        _upload_consent.reset(token)
+
+
 def check_policy(personal: bool) -> None:
-    if personal and not get_settings().personal_data_to_llm_allowed:
+    if personal and not get_settings().personal_data_to_llm_allowed and not _upload_consent.get():
         raise PersonalDataBlocked(
             "Personal text is not sent to the AI provider while GEMINI_DATA_POLICY=fixtures_only"
         )
@@ -111,10 +128,13 @@ class GeminiLLM:
 
     def generate_json(
         self, *, purpose: str, system: str, prompt: str, schema: type[T], personal: bool,
-        tier: Tier = "fast",
+        tier: Tier = "fast", images: list[tuple[bytes, str]] | None = None,
     ) -> T:
         check_policy(personal)
         types = self._types
+        contents: Any = prompt
+        if images:
+            contents = [*(types.Part.from_bytes(data=d, mime_type=m) for d, m in images), prompt]
         config = types.GenerateContentConfig(
             system_instruction=system,
             temperature=0,
@@ -124,7 +144,7 @@ class GeminiLLM:
         )
         for validation_try in range(2):  # validate; retry once on invalid output
             resp = self._call(
-                tier, lambda c, m: c.models.generate_content(model=m, contents=prompt, config=config), purpose
+                tier, lambda c, m: c.models.generate_content(model=m, contents=contents, config=config), purpose
             )
             raw = resp.text or ""
             try:
@@ -178,11 +198,11 @@ class FakeLLM:
 
     def generate_json(
         self, *, purpose: str, system: str, prompt: str, schema: type[T], personal: bool,
-        tier: Tier = "fast",
+        tier: Tier = "fast", images: list[tuple[bytes, str]] | None = None,
     ) -> T:
         check_policy(personal)
         self.calls.append({"purpose": purpose, "system": system, "prompt": prompt, "tier": tier,
-                           "personal": personal})
+                           "personal": personal, "images": len(images or [])})  # a count, never the bytes
         for _ in range(2):
             nxt = self._next(purpose, prompt, schema)
             try:
