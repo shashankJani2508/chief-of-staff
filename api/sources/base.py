@@ -55,6 +55,10 @@ class SourceDisabled(RuntimeError):
     pass
 
 
+class ItemGone(Exception):
+    """An item vanished at the source between listing and fetching (e.g. a deleted email): skip it."""
+
+
 def flag_enabled(source_type: str) -> bool:
     return bool(getattr(get_settings(), f"source_{source_type}_enabled", False))
 

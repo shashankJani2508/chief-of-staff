@@ -29,6 +29,7 @@ from api.parsing import ParseError, UnsupportedFile
 from api.scheduler import job
 from api.sources.base import (
     DocumentRef,
+    ItemGone,
     SourceAdapter,
     SourceDisabled,
     add_unreadable,
@@ -85,6 +86,10 @@ def _index_ref(db: Session, adapter: SourceAdapter, ref: DocumentRef, stats: dic
         return
     try:
         passages = adapter.fetch_passages(db, ref)
+    except ItemGone:
+        mark_deleted(db, ref.source_type, ref.source_id)
+        stats["deleted"] += 1
+        return
     except (ParseError, UnsupportedFile) as exc:
         reason = str(exc) if isinstance(exc, UnsupportedFile) and str(exc) else type(exc).__name__
         add_unreadable(db, ref.source_type, ref.title, reason)

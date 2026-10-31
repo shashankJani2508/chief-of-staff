@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from api.config import get_settings
 from api.parsing import ParsedPassage, ParseError, UnsupportedFile, extract_passages
-from api.sources.base import DocumentRef, get_source_row
+from api.sources.base import DocumentRef, ItemGone, get_source_row
 
 log = logging.getLogger("cos.sources.gmail")
 
@@ -263,8 +263,13 @@ class GmailAdapter:
         from api.parsing.extract import email_passages
 
         s = get_settings()
-        msg = self.svc(db).users().messages().get(userId="me", id=ref.source_id, format="full") \
-            .execute(num_retries=NUM_RETRIES)
+        try:
+            msg = self.svc(db).users().messages().get(userId="me", id=ref.source_id, format="full") \
+                .execute(num_retries=NUM_RETRIES)
+        except Exception as exc:
+            if _status(exc) == 404:  # deleted, or moved to spam/trash, after it was listed
+                raise ItemGone(ref.source_id) from exc
+            raise
         payload = msg.get("payload") or {}
         h = headers_of(payload)
         subject = h.get("subject") or "(no subject)"

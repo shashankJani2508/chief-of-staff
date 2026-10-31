@@ -158,3 +158,21 @@ def test_cron_runs_unfinished_sync_immediately(db: Session) -> None:
     get_source_row(db, "keep").enabled = False  # a switched-off source never counts
     db.commit()
     assert cron._unfinished_sync_jobs() == {"sync_gmail"}
+
+
+def test_vanished_item_is_skipped_not_a_failed_run(db: Session, calls: dict[str, list[Any]]) -> None:
+    """An email deleted between listing and fetching (Gmail 404) must not fail the whole sync."""
+    from api.sources.base import ItemGone
+
+    class Adapter(FakeAdapter):
+        def fetch_passages(self, db: Session, ref: DocumentRef) -> list[ParsedPassage]:
+            if ref.source_id == "gone":
+                raise ItemGone(ref.source_id)
+            return super().fetch_passages(db, ref)
+
+    refs = [DocumentRef("gmail", "ok", "Email"), DocumentRef("gmail", "gone", "Email"),
+            DocumentRef("gmail", "ok2", "Email")]
+    assert sync.sync_source(db, "gmail", Adapter("gmail", refs)) is True
+    assert [u[0] for u in calls["upsert"]] == ["ok", "ok2"] and calls["deleted"] == ["gone"]
+    row = get_source_row(db, "gmail")
+    assert row.consecutive_failures == 0 and row.stats and row.stats["deleted"] == 1
