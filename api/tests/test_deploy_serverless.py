@@ -113,6 +113,23 @@ def test_interval_jobs_run_only_when_due(db: Session, fake_jobs: list[str]) -> N
     assert fake_jobs == ["reminders", "sync_slow", "sync_fast"]  # most overdue first
 
 
+def test_force_runs_a_named_job_even_when_not_due(db: Session, fake_jobs: list[str]) -> None:
+    from api.cron import tick
+
+    now = ist_at(DAY, 7, 0)
+    _heartbeats(db, sync_fast=1, sync_slow=1)  # neither is due
+    assert tick(now=now)["ran"] == ["reminders"]
+    fake_jobs.clear()
+    out = tick(now=now, force=frozenset({"sync_slow", "no_such_job"}))  # unknown names are ignored
+    assert out["ran"] == ["reminders", "sync_slow"]
+
+
+def test_force_query_needs_the_secret_and_names_jobs(client: Any, cron_secret: str, fake_jobs: list[str]) -> None:
+    assert client.post("/api/cron/tick?force=sync_slow").status_code == 401
+    ok = client.post("/api/cron/tick?force=sync_slow", headers={"Authorization": f"Bearer {cron_secret}"})
+    assert ok.status_code == 200 and "sync_slow" in ok.json()["ran"]
+
+
 def test_reminders_only_mode_skips_interval_jobs(client: Any, cron_secret: str, fake_jobs: list[str]) -> None:
     r = client.post(TICK + "?interval_jobs=false", headers={"Authorization": f"Bearer {SECRET}"})
     assert r.status_code == 200

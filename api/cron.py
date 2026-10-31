@@ -97,8 +97,11 @@ def brief_due(now: datetime) -> bool:
 
 
 def tick(*, now: datetime | None = None, budget_s: float | None = None, interval_jobs: bool = True,
-         clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
-    """Run what is due. interval_jobs=False runs only reminders + the brief (always fast)."""
+         force: frozenset[str] = frozenset(), clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
+    """Run what is due. interval_jobs=False runs only reminders + the brief (always fast).
+
+    `force` names interval jobs (e.g. "sync_gmail") that run now even if their interval has not passed;
+    unknown names are ignored. The caller is the authenticated timer endpoint only."""
     import api.features  # noqa: F401  (registers every job)
 
     now = now or now_utc()
@@ -124,7 +127,7 @@ def tick(*, now: datetime | None = None, budget_s: float | None = None, interval
         if spec.id in (ALWAYS, BRIEF):
             continue
         prev = last.get(spec.id)
-        if spec.id in unfinished:  # a sync that ran out of time continues right away
+        if spec.id in unfinished or spec.id in force:  # unfinished syncs continue right away; forced ones on request
             due.append((never, spec.id))
         elif spec.minutes is not None:
             if prev is None or now - prev >= timedelta(minutes=spec.minutes) - INTERVAL_SLACK:
