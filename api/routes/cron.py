@@ -26,6 +26,32 @@ def _authorised(header: str | None) -> bool:
     return hmac.compare_digest(header.encode(), f"Bearer {secret}".encode())
 
 
+def _upgrade_head() -> dict[str, Any]:
+    from alembic import command
+    from alembic.config import Config
+    from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    from api.config import REPO_ROOT
+    from api.db import get_engine
+
+    cfg = Config()  # alembic.ini is not deployed; the migrations folder is
+    cfg.set_main_option("script_location", str(REPO_ROOT / "api" / "migrations"))
+    command.upgrade(cfg, "head")
+    with get_engine().connect() as conn:
+        current = MigrationContext.configure(conn).get_current_revision()
+    return {"revision": current, "head": ScriptDirectory.from_config(cfg).get_current_head()}
+
+
+@router.post("/migrate")
+async def migrate(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Run `alembic upgrade head` against this deployment's own database (same Bearer secret as /tick).
+    Needed because the hosted database URL is a write-only secret on the host. Idempotent."""
+    if not _authorised(authorization):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return await run_in_threadpool(_upgrade_head)
+
+
 @router.api_route("/tick", methods=["GET", "POST"])
 async def tick(interval_jobs: bool = True, force: str = "",
                authorization: str | None = Header(default=None)) -> dict[str, Any]:

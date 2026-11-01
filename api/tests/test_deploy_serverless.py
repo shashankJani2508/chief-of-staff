@@ -130,6 +130,14 @@ def test_force_query_needs_the_secret_and_names_jobs(client: Any, cron_secret: s
     assert ok.status_code == 200 and "sync_slow" in ok.json()["ran"]
 
 
+def test_migrate_needs_the_secret_and_is_idempotent(client: Any, cron_secret: str) -> None:
+    assert client.post("/api/cron/migrate").status_code == 401
+    assert client.post("/api/cron/migrate", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    for _ in range(2):  # already at head in the test database: a no-op that reports head
+        r = client.post("/api/cron/migrate", headers={"Authorization": f"Bearer {cron_secret}"})
+        assert r.status_code == 200 and r.json()["revision"] == r.json()["head"]
+
+
 def test_reminders_only_mode_skips_interval_jobs(client: Any, cron_secret: str, fake_jobs: list[str]) -> None:
     r = client.post(TICK + "?interval_jobs=false", headers={"Authorization": f"Bearer {SECRET}"})
     assert r.status_code == 200
