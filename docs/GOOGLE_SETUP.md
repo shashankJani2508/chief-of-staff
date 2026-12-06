@@ -14,7 +14,7 @@ use the nearest match and tell Claude so this file can be fixed.
 
 ## Step 1. Create the project (and find out about Q4: can it be "Internal"?)
 
-1. Sign in to https://console.cloud.google.com with your MESA account (shashank_jani@pg27.mesaschool.co).
+1. Sign in to https://console.cloud.google.com with your MESA account (you@your-school.edu).
 2. Top bar → project picker → **New Project**. (UNVERIFIED menu name)
 3. Name it `chief-of-staff`. Look at the **Organization** / **Location** field: (UNVERIFIED field names)
    - If it offers the MESA organisation (for example `mesaschool.co`) and lets you pick it: you **can** create
@@ -90,7 +90,7 @@ For production (PROMPT 6) add the live HTTPS origin and `https://<live-domain>/a
 Open `.env` in the project folder (Notepad is fine) and fill in:
 
 ```
-ALLOWED_EMAIL=shashank_jani@pg27.mesaschool.co
+ALLOWED_EMAIL=you@your-school.edu
 GOOGLE_CLIENT_ID=<paste Client ID>
 GOOGLE_CLIENT_SECRET=<paste Client secret>
 ```
